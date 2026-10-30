@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Confidentiality Guard",
+  "version": "0.1.0",
+  "description": "Warns before confidential data is submitted to covered AI and legal tools.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1:8080/*",
+    "http://localhost:8080/*",
+    "https://chatgpt.com/*",
+    "https://*.chatgpt.com/*",
+    "https://*.clio.com/*",
+    "https://*.harvey.ai/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["pdf.worker.min.mjs"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://*.chatgpt.com/*",
+        "https://*.clio.com/*",
+        "https://*.harvey.ai/*"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://*.chatgpt.com/*",
+        "https://*.clio.com/*",
+        "https://*.harvey.ai/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_title": "Confidentiality Guard",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html"
+}

@@ -1,0 +1,22 @@
+import { describe, expect, it, vi } from "vitest";
+import { LocalModelClient } from "../src/local-model-client";
+
+describe("LocalModelClient", () => {
+  it("discovers the loaded model and sends an OpenAI-compatible chat request", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "qwen-local" }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: "A safer rewrite" } }] }), { status: 200 }));
+    const client = new LocalModelClient({ fetch });
+
+    await expect(client.chat([{ role: "user", content: "Rewrite this" }])).resolves.toBe("A safer rewrite");
+    expect(fetch).toHaveBeenNthCalledWith(1, "http://127.0.0.1:8080/v1/models", expect.any(Object));
+    expect(fetch).toHaveBeenNthCalledWith(2, "http://127.0.0.1:8080/v1/chat/completions", expect.objectContaining({ method: "POST" }));
+    const request = fetch.mock.calls[1]?.[1] as RequestInit;
+    expect(JSON.parse(request.body as string)).toMatchObject({ model: "qwen-local", stream: false });
+  });
+
+  it("reports unavailable instead of falling back to a network model", async () => {
+    const client = new LocalModelClient({ fetch: vi.fn().mockRejectedValue(new Error("connection refused")) });
+    await expect(client.availability()).resolves.toBe("unavailable");
+  });
+});

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="stylesheet" href="ui.css">
+    <title>Confidentiality Guard policy</title>
+  </head>
+  <body class="options">
+    <main>
+      <header><span class="mark">CG</span><div><h1>Policy settings</h1><p>Rules are evaluated locally before covered submissions.</p></div></header>
+      <section class="setting-card" aria-labelledby="flag-handling-title">
+        <div><h2 id="flag-handling-title">Flag handling</h2><p>Credentials and hard blocks can never be ignored.</p></div>
+        <div class="choice-grid">
+          <label class="choice"><input type="radio" name="flag-handling" value="can_ignore"><span><strong>Can Ignore</strong><small>Show “Continue once” for warnings and matter flags.</small></span></label>
+          <label class="choice"><input type="radio" name="flag-handling" value="must_adjust"><span><strong>Must adjust</strong><small>Require anonymizing, generalizing, or editing before send.</small></span></label>
+        </div>
+      </section>
+      <section class="setting-card model-card" aria-labelledby="local-model-title">
+        <div><h2 id="local-model-title">Local generalization model</h2><p>Connects only to the open-weight model server at 127.0.0.1:8080. Prompt text never leaves this device.</p></div>
+        <div class="model-row"><span id="model-status" class="model-status">Checking…</span><button id="prepare-model" type="button">Check again</button></div>
+      </section>
+      <label for="policy">Policy JSON</label>
+      <textarea id="policy" spellcheck="false"></textarea>
+      <div class="actions"><span id="status" role="status"></span><button id="save">Save policy</button></div>
+      <p class="privacy">Audit events contain the destination, decision, rule IDs, and finding categories—never source text.</p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

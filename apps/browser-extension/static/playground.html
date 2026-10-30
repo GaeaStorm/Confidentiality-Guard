@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="stylesheet" href="ui.css">
+    <title>Confidentiality Guard test lab</title>
+  </head>
+  <body class="playground">
+    <main>
+      <header class="product-header">
+        <span class="mark">CG</span>
+        <div><h1>Confidentiality Guard</h1><p>Local legal-AI confidentiality lab</p></div>
+        <span class="local-status"><i></i> On-device</span>
+      </header>
+      <section class="hero">
+        <p class="kicker">Live lab</p>
+        <h2>Test the prompt guard.</h2>
+        <p>Nothing leaves this device.</p>
+      </section>
+      <section class="workspace-card">
+        <div class="toolbar">
+          <div><label for="destination">Simulated destination</label><select id="destination"><option value="chatgpt">ChatGPT</option><option value="clio">Clio</option><option value="harvey">Harvey</option></select></div>
+          <span class="privacy-pill">No network access</span>
+        </div>
+        <label for="content">Prompt to inspect</label>
+        <textarea id="content" placeholder="Use synthetic content only. Do not paste real client information."></textarea>
+        <div class="samples" aria-label="Synthetic examples"><span>Try:</span><button data-sample="clean">Safe</button><button data-sample="identifiers">Names + IDs</button><button data-sample="narrative">Matter pattern</button><button data-sample="paraphrase">Paraphrase</button><button data-sample="secret">Credential</button></div>
+        <div id="live-decision" class="composer-decision" data-decision="idle" aria-live="polite">
+          <span class="decision-dot" aria-hidden="true"></span>
+          <div><strong id="live-title">Waiting for a prompt</strong><span id="live-summary">Auto-checks as you type</span></div>
+          <button id="live-action" class="hidden"></button>
+        </div>
+      </section>
+      <section id="result" class="result hidden" aria-live="polite">
+        <div class="result-heading"><span class="decision-icon" aria-hidden="true"></span><div><p id="decision-eyebrow" class="kicker"></p><h2 id="decision"></h2><p id="summary"></p></div></div>
+        <div id="signals" class="signal-chips"></div>
+        <div class="why-panel"><h3>Why this decision</h3><ul id="findings"></ul></div>
+        <div id="sanitized-panel" class="sanitized-panel hidden"><div><h3 id="replacement-title">Local replacement</h3><p id="replacement-help">Review before using.</p></div><textarea id="sanitized" readonly></textarea><div class="replacement-actions"><button id="use-sanitized" class="secondary-action">Use replacement</button><button id="use-anonymized" class="secondary-action hidden">Anonymize</button></div></div>
+      </section>
+      <p class="privacy">The lab logs no prompt text, matched values, or source-document identity. Results are a risk-control aid, not a legal conclusion.</p>
+    </main>
+    <script src="playground.js"></script>
+  </body>
+</html>

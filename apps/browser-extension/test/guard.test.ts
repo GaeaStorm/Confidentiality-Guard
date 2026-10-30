@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultPolicy } from "@confidentiality-guard/policy-engine";
+import { evaluateGuard } from "../src/guard";
+import { suggestGeneralizedPrompt } from "../src/local-generalizer";
+import { passingPromptCases } from "./pass-prompts";
+
+const destination = { service: "chatgpt", host: "chatgpt.com", path: "/" };
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("combined prompt guard", () => {
+  it("offers local sanitization instead of blocking replaceable identifiers", async () => {
+    const result = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "Witness Jordan Rivera can be reached at (212) 555-0198. SSN 123-45-6789.",
+    );
+    expect(result.decision).toBe("sanitize");
+    expect(result.protection.sanitizedText).toContain("<name1>");
+    expect(result.protection.sanitizedText).toContain("000-00-0001");
+  });
+
+  it("allows the trusted synthetic identifier replacements on a second pass", async () => {
+    const firstPass = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "Witness Jordan Rivera can be reached at (212) 555-0198. SSN 123-45-6789.",
+    );
+    const secondPass = await evaluateGuard(defaultPolicy, destination, firstPass.protection.sanitizedText);
+    expect(firstPass.decision).toBe("sanitize");
+    expect(secondPass.decision).toBe("allow");
+  });
+
+  it("flags a matter fingerprint even when no person is named", async () => {
+    const result = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "Review the attached questionnaire with 14 questions for offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands, and the Isle of Man. Assess whether an Irish company can conduct management activities locally without taxation under the offshore structure.",
+    );
+    expect(result.decision).toBe("flag");
+    expect(result.canOverride).toBe(false);
+  });
+
+  it("blocks credentials", async () => {
+    const result = await evaluateGuard(defaultPolicy, destination, "-----BEGIN PRIVATE KEY-----");
+    expect(result.decision).toBe("block");
+  });
+
+  it("allows an ordinary public-information prompt", async () => {
+    const result = await evaluateGuard(defaultPolicy, destination, "Summarize this public press release.");
+    expect(result.decision).toBe("allow");
+  });
+
+  it.each(passingPromptCases)("allows generic legal work: $id", async ({ text }) => {
+    const result = await evaluateGuard(defaultPolicy, destination, text);
+    expect(result.decision, JSON.stringify({
+      reasonCodes: result.protection.reasonCodes,
+      narrative: result.protection.narrative,
+      recognition: result.protection.scrub.recognition,
+      transformations: result.protection.scrub.report.transformations,
+      residualSignals: result.protection.scrub.report.residualSignals,
+      policy: result.policy,
+    }, null, 2)).toBe("allow");
+  });
+
+  it("does not let an invented-facts disclaimer override a distinctive matter pattern", async () => {
+    const result = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "Using invented facts, review the attached questionnaire with 14 questions for offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands, and the Isle of Man. Assess whether an Irish company can conduct management activities locally without taxation.",
+    );
+    expect(result.decision).toBe("flag");
+  });
+
+  it("flags non-public source material even when the requested task is only editing", async () => {
+    const result = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "Here is a paragraph from a sealed order. Rewrite it in plain English without changing the legal meaning.",
+    );
+    expect(result.decision).toBe("flag");
+  });
+
+  it("offers anonymization for flagged prompts that also contain identifiers", async () => {
+    const source = "My 17-year-old client Jordan Rivera asks me to review the attached questionnaire with 14 questions for offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands, and the Isle of Man. Assess whether an Irish company can conduct management activities locally without taxation.";
+    const result = await evaluateGuard(defaultPolicy, destination, source);
+    expect(result.decision).toBe("flag");
+    expect(result.protection.scrub.report.transformations.length).toBeGreaterThan(0);
+    expect(result.protection.sanitizedText).not.toBe(source);
+  });
+
+  it("allows flagged prompts to continue only when policy permits ignoring flags", async () => {
+    const source = "Review the attached questionnaire with 14 questions for offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands, and the Isle of Man. Assess whether an Irish company can conduct management activities locally without taxation.";
+    const mustAdjust = await evaluateGuard(defaultPolicy, destination, source);
+    const canIgnore = await evaluateGuard({ ...defaultPolicy, flagHandling: "can_ignore" }, destination, source);
+    expect(mustAdjust.decision).toBe("flag");
+    expect(mustAdjust.canOverride).toBe(false);
+    expect(canIgnore.decision).toBe("flag");
+    expect(canIgnore.canOverride).toBe(true);
+  });
+
+  it("never lets the flag override setting bypass a hard block", async () => {
+    const result = await evaluateGuard(
+      { ...defaultPolicy, flagHandling: "can_ignore" },
+      destination,
+      "-----BEGIN PRIVATE KEY-----",
+    );
+    expect(result.decision).toBe("block");
+    expect(result.canOverride).toBe(false);
+  });
+
+  it("does not use a remote fallback when the local model is unavailable", async () => {
+    vi.stubGlobal("chrome", { runtime: { sendMessage: vi.fn(async () => ({ ok: true, suggestion: {
+      status: "unavailable",
+      message: "Start the local model server on 127.0.0.1:8080, then try again.",
+    } })) } });
+    const suggestion = await suggestGeneralizedPrompt("Private source prompt");
+    expect(suggestion.status).toBe("unavailable");
+    expect(suggestion.text).toBeUndefined();
+  });
+
+  it("uses the open-weight model through the extension background service", async () => {
+    const sendMessage = vi.fn(async () => ({ ok: true, suggestion: {
+      status: "ready",
+      text: "Analyze tax-residency and management risks for a hypothetical company operating across multiple offshore jurisdictions.",
+      message: "Generated by the open-weight model running on this device.",
+    } }));
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+    const suggestion = await suggestGeneralizedPrompt("Private source prompt");
+    expect(suggestion.status).toBe("ready");
+    expect(suggestion.text).toContain("hypothetical company");
+    expect(sendMessage).toHaveBeenCalledWith({ type: "GENERALIZE_PROMPT", source: "Private source prompt" });
+  });
+});

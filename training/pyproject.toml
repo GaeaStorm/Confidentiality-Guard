@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "confidentiality-guard-training"
+version = "0.1.0"
+description = "Local agentic reinforcement-learning pipeline for prompt generalization"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+train = [
+  "accelerate>=1.2",
+  "datasets>=3.2",
+  "peft>=0.14",
+  "torch>=2.5",
+  "transformers>=4.51",
+  "trl>=0.16",
+]
+quantized = ["bitsandbytes>=0.45"]
+test = ["pytest>=8.3"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["agentic_rl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

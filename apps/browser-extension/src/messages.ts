@@ -1,0 +1,36 @@
+import type { Decision, FindingKind, Policy } from "@confidentiality-guard/policy-engine";
+import type { NarrativeSignalKind, PromptProtectionAction } from "@confidentiality-guard/deidentification-engine";
+import type { GuardDecision } from "./guard";
+import type { GeneralizationSuggestion } from "./local-generalizer";
+import type { LocalModelAvailability } from "./local-model-client";
+
+export interface AuditEvent {
+  id: string;
+  timestamp: string;
+  service: string;
+  host: string;
+  decision: Decision;
+  guardDecision?: GuardDecision;
+  protectionAction?: PromptProtectionAction;
+  narrativeSignalKinds?: NarrativeSignalKind[];
+  transformationKinds?: string[];
+  findingKinds: FindingKind[];
+  matchedRuleIds: string[];
+  source: "paste" | "submit" | "keyboard" | "file";
+}
+
+export type Message =
+  | { type: "GET_POLICY" }
+  | { type: "GET_EVENTS" }
+  | { type: "GET_LOCAL_MODEL_STATUS" }
+  | { type: "GENERALIZE_PROMPT"; source: string }
+  | { type: "AUDIT_EVENT"; event: AuditEvent }
+  | { type: "SAVE_POLICY"; policy: Policy };
+
+export type Response =
+  | { ok: true; policy: Policy; managed: boolean }
+  | { ok: true; events: AuditEvent[] }
+  | { ok: true; availability: LocalModelAvailability }
+  | { ok: true; suggestion: GeneralizationSuggestion }
+  | { ok: true }
+  | { ok: false; error: string };

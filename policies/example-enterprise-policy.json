@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "defaultDecision": "allow",
+  "rules": [
+    {
+      "id": "never-send-credentials",
+      "description": "Block credentials and private keys on every covered destination.",
+      "findingKinds": ["private_key", "secret_token"],
+      "decision": "block"
+    },
+    {
+      "id": "regulated-data-chatgpt",
+      "description": "Block regulated identifiers in ChatGPT pending tenant-aware approval.",
+      "services": ["chatgpt"],
+      "findingKinds": ["government_id", "credit_card", "financial_account", "health_information"],
+      "decision": "block"
+    },
+    {
+      "id": "legal-confidential-chatgpt",
+      "description": "Warn before legal-confidential information is sent to ChatGPT.",
+      "services": ["chatgpt"],
+      "findingKinds": ["attorney_client", "confidential_marker", "legal_matter"],
+      "decision": "warn"
+    },
+    {
+      "id": "high-risk-approved-legal-tools",
+      "description": "Require confirmation for high-severity information in Clio and Harvey.",
+      "services": ["clio", "harvey"],
+      "minimumSeverity": "high",
+      "decision": "warn"
+    }
+  ]
+}
