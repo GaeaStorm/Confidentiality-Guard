@@ -1,0 +1,17 @@
+model: Qwen/Qwen3-4B-MLX-4bit
+train: true
+fine_tune_type: lora
+data: data/agentic-feedback-round-1
+seed: 46
+num_layers: 8
+batch_size: 1
+iters: 20
+val_batches: 1
+learning_rate: 0.000003
+steps_per_report: 5
+steps_per_eval: 5
+save_every: 10
+max_seq_length: 1024
+grad_checkpoint: true
+mask_prompt: true
+adapter_path: artifacts/mlx-qwen3-4b-agentic-feedback-r1

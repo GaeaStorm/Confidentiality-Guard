@@ -42,6 +42,42 @@ const readableReplacement = (span: EntitySpan, next: number): string => {
   return `<${readableCategory(span.kind)}${next}>`;
 };
 
+const genericPersonNames = [
+  "John Doe",
+  "Jane Smith",
+  "Alex Johnson",
+  "Taylor Brown",
+  "Jordan Davis",
+  "Casey Wilson",
+  "Morgan Clark",
+  "Riley Martin",
+];
+
+const letter = (next: number): string => String.fromCharCode(64 + Math.min(next, 26));
+
+const confidentialityReplacement = (span: EntitySpan, next: number): string => {
+  if (["person", "witness", "expert", "judge"].includes(span.kind)) {
+    return genericPersonNames[next - 1] ?? `Person ${next}`;
+  }
+  switch (span.kind) {
+    case "email": return "<email>";
+    case "phone": return "<phone number>";
+    case "government_id": return "<SSN>";
+    case "credit_card": return "<credit card>";
+    case "account_number": return "<account number>";
+    case "address": return "<address>";
+    case "url": return "<URL>";
+    case "docket_number": return "<docket number>";
+    case "legal_matter": return "<matter number>";
+    case "client": return `Client ${letter(next)}`;
+    case "organization": return `Company ${letter(next)}`;
+    case "opposing_party": return `Opposing Party ${letter(next)}`;
+    case "law_firm": return `Law Firm ${letter(next)}`;
+    case "party": return `Party ${letter(next)}`;
+    default: return `<${span.kind.replaceAll("_", " ")}>`;
+  }
+};
+
 class LocalScrubSession implements ScrubSession {
   readonly #options: ScrubOptions;
   readonly #tokensByKey = new Map<string, string>();
@@ -57,12 +93,18 @@ class LocalScrubSession implements ScrubSession {
     const current = this.#tokensByKey.get(span.key);
     if (current) return current;
     const profile: ReplacementProfile = this.#options.replacementProfile ?? "semantic_tokens";
-    const counterKey = profile === "readable_synthetic" ? readableCategory(span.kind) : span.kind;
+    const counterKey = profile === "readable_synthetic"
+      ? readableCategory(span.kind)
+      : profile === "confidentiality_first" && ["person", "witness", "expert", "judge"].includes(span.kind)
+        ? "generic_person"
+        : span.kind;
     const next = (this.#counters.get(counterKey) ?? 0) + 1;
     this.#counters.set(counterKey, next);
     const token = profile === "readable_synthetic"
       ? readableReplacement(span, next)
-      : `[${tokenLabel(span.kind)}_${next}]`;
+      : profile === "confidentiality_first"
+        ? confidentialityReplacement(span, next)
+        : `[${tokenLabel(span.kind)}_${next}]`;
     this.#tokensByKey.set(span.key, token);
     return token;
   }
@@ -154,7 +196,9 @@ export const restoreText = (text: string, vault: VaultEntry[]): string =>
   [...vault]
     .sort((a, b) => b.placeholder.length - a.placeholder.length)
     .reduce((current, entry) => {
-      const canonical = entry.originals[0];
+      // Generic confidentiality placeholders may intentionally represent several
+      // different source values and therefore cannot be safely reversed.
+      const canonical = entry.originals.length === 1 ? entry.originals[0] : undefined;
       return canonical ? current.replaceAll(entry.placeholder, canonical) : current;
     }, text);
 

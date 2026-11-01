@@ -28,7 +28,11 @@ const publicLegalTerms = new Set([
   "sherman act",
 ]);
 
-const isPublicLegalTerm = (value: string): boolean => publicLegalTerms.has(value.toLocaleLowerCase());
+const isPublicLegalTerm = (value: string): boolean => {
+  const normalized = value.toLocaleLowerCase();
+  return publicLegalTerms.has(normalized)
+    || /\b(?:county|district|islands?|isle|kingdom|republic|states)\b/i.test(value);
+};
 
 const patterns: RecognitionPattern[] = [
   { kind: "witness", confidence: 0.96, group: 2, regex: /\b([Ww]itness|[Dd]eponent)\s+(?:named\s+|is\s+|was\s+|:\s*)?([A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){1,3})\b/g },

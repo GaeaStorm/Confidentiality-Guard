@@ -29,6 +29,10 @@ These sources inform the design; they do not turn an automated result into a leg
 
 ## Transformation model
 
+The browser's confidentiality-first replacement profile uses stable generic private-person names such as `John Doe` and `Jane Smith`, generic private organizations such as `Company A`, and literal `<email>`, `<phone number>`, `<SSN>`, `<address>`, and related structured placeholders. It does not create realistic replacement contact information. Ambiguous shared placeholders are intentionally not reversible.
+
+Location handling is contextual rather than blanket redaction. Incidental cities, offices, and test sites are generalized, while the minimum state, country, county, court district, regulatory jurisdiction, or property situs required for legal analysis is retained. Public statutes, court names, doctrines, and case authorities remain intact.
+
 ### Direct identifiers
 
 The deterministic engine detects structured values such as email addresses, phone numbers, street addresses, account numbers, government IDs, payment cards, URLs, credentials, and private-key markers.

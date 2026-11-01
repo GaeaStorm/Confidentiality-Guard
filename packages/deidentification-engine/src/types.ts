@@ -40,7 +40,7 @@ export type EntityKind =
 
 export type RiskBand = "low" | "medium" | "high" | "critical";
 export type ScrubDisposition = "transformed" | "review_required" | "insufficient_deidentification";
-export type ReplacementProfile = "semantic_tokens" | "readable_synthetic";
+export type ReplacementProfile = "semantic_tokens" | "readable_synthetic" | "confidentiality_first";
 
 export interface KnownEntity {
   /** Stable only inside the local matter/session. Never send this ID to a model. */
@@ -54,7 +54,7 @@ export interface ScrubOptions {
   knownEntities?: KnownEntity[];
   /** Kinds intentionally retained. Production policy should rarely use this. */
   preserveKinds?: EntityKind[];
-  /** Human-readable pseudonyms and non-routable, format-preserving structured values. */
+  /** Selects semantic tokens, format-preserving test values, or confidentiality-first generic placeholders. */
   replacementProfile?: ReplacementProfile;
 }
 

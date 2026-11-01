@@ -39,7 +39,7 @@ const setStatus = (message: string, error = false): void => {
 void chrome.runtime.sendMessage({ type: "GET_POLICY" }).then((response: Response) => {
   if (!response.ok || !("policy" in response) || !editor) return;
   editor.value = JSON.stringify(response.policy, null, 2);
-  const flagHandling = response.policy.flagHandling ?? "must_adjust";
+  const flagHandling = response.policy.flagHandling ?? "can_ignore";
   flagInputs.forEach((input) => { input.checked = input.value === flagHandling; });
   if (response.managed && save) {
     save.disabled = true;
@@ -52,7 +52,7 @@ save?.addEventListener("click", () => {
   try {
     const policy = JSON.parse(editor?.value ?? "") as Policy;
     if (policy.version !== 1 || !Array.isArray(policy.rules)) throw new Error("Expected a version 1 policy with a rules array.");
-    policy.flagHandling = (flagInputs.find((input) => input.checked)?.value ?? "must_adjust") as FlagHandling;
+    policy.flagHandling = (flagInputs.find((input) => input.checked)?.value ?? "can_ignore") as FlagHandling;
     if (editor) editor.value = JSON.stringify(policy, null, 2);
     void chrome.runtime.sendMessage({ type: "SAVE_POLICY", policy }).then((response: Response) => {
       setStatus(response.ok ? "Policy saved." : response.error, !response.ok);

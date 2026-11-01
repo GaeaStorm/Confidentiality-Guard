@@ -3,7 +3,7 @@ import type { Policy } from "./types";
 export const defaultPolicy: Policy = {
   version: 1,
   defaultDecision: "allow",
-  flagHandling: "must_adjust",
+  flagHandling: "can_ignore",
   rules: [
     {
       id: "block-secrets-everywhere",

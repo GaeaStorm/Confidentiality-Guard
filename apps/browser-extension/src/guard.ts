@@ -21,6 +21,15 @@ export interface GuardEvaluation {
 
 const semanticConfigPromise = createBundledSemanticNarrativeConfig();
 
+const explicitProfessionalContext = /\b(?:attorney[- ]client|counsel|docket|legal\s+matter|litigation|my\s+client|our\s+client|privileged|sealed\s+(?:filing|order|record)|work\s+product|i\s+represent|witness)\b/i;
+const professionalTask = /\b(?:advise|analy[sz]e|assess|draft|evaluate|prepare|review|summarize)\b/i;
+const professionalDomain = /\b(?:arbitration|board|claimant|company|contract|corporate|court|defendant|employee|employer|fiduciary|governing\s+law|investigation|jurisdiction|law|legal|merger|plaintiff|regulat(?:ion|or|ory)|tax(?:ation)?|venue)\b/i;
+
+/** Distinguishes professional/confidential work from ordinary revealing personal conversation. */
+export const isLikelyConfidentialWorkPrompt = (text: string): boolean =>
+  explicitProfessionalContext.test(text)
+  || (professionalTask.test(text) && professionalDomain.test(text));
+
 export const evaluateGuard = async (
   policy: Policy,
   destination: { service: string; host: string; path: string },
@@ -36,7 +45,11 @@ export const evaluateGuard = async (
     ? evaluatePolicy(policy, destination, detectFindings(protection.sanitizedText))
     : policyEvaluation;
 
-  const decision: GuardDecision = protection.action === "block" || transformedPolicyEvaluation.decision === "block"
+  const personalChatContext = destination.service === "chatgpt" && !isLikelyConfidentialWorkPrompt(text);
+
+  const decision: GuardDecision = personalChatContext
+    ? policyEvaluation.decision === "block" ? "block" : "allow"
+    : protection.action === "block" || transformedPolicyEvaluation.decision === "block"
     ? "block"
     : protection.action === "flag"
       ? "flag"
@@ -50,7 +63,8 @@ export const evaluateGuard = async (
     decision,
     policy: policyEvaluation,
     protection,
-    canOverride: decision === "flag" && (policy.flagHandling ?? "must_adjust") === "can_ignore",
+    canOverride: (decision === "flag" || decision === "sanitize")
+      && (policy.flagHandling ?? "must_adjust") === "can_ignore",
   };
 };
 

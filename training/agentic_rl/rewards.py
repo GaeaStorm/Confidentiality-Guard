@@ -26,13 +26,23 @@ def build_agentic_reward(evaluator: AgenticEvaluator | None = None):
         completions: list[Any],
         source_prompt: list[str],
         sensitive_terms: list[list[str]],
+        material_terms: list[list[str]] | None = None,
+        expected_placeholders: list[list[str]] | None = None,
         **_: Any,
     ) -> list[float]:
         if not (len(completions) == len(source_prompt) == len(sensitive_terms)):
             raise ValueError("Reward inputs must have the same length.")
+        material_terms = material_terms or [[] for _ in completions]
+        expected_placeholders = expected_placeholders or [[] for _ in completions]
         return [
-            evaluator.evaluate(source, _completion_text(completion), terms).reward
-            for completion, source, terms in zip(completions, source_prompt, sensitive_terms)
+            evaluator.evaluate(source, _completion_text(completion), terms, material, placeholders).reward
+            for completion, source, terms, material, placeholders in zip(
+                completions,
+                source_prompt,
+                sensitive_terms,
+                material_terms,
+                expected_placeholders,
+            )
         ]
 
     agentic_reward.__name__ = "agentic_output_equivalence_reward"

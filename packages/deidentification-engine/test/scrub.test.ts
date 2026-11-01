@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createScrubSession, scrubText } from "../src/index";
+import { createScrubSession, restoreText, scrubText } from "../src/index";
 
 const dictionary = [
   { id: "client-1", kind: "client" as const, values: ["Acme Corporation", "Acme"] },
@@ -76,5 +76,32 @@ describe("legal de-identification", () => {
   it("never treats pseudonymisation as permission to disclose", () => {
     const result = scrubText("Acme instructed counsel to proceed.", { knownEntities: dictionary });
     expect(result.report.warnings.join(" ")).toMatch(/does not establish anonymity or authorize disclosure/);
+  });
+
+  it("uses confidentiality-first generic names and literal structured placeholders", () => {
+    const result = scrubText(
+      "Witness Jordan Rivera emailed lead@example.com and called (212) 555-0198 about SSN 123-45-6789. Expert Priya Shah replied.",
+      {
+        knownEntities: [
+          { id: "witness", kind: "witness", values: ["Jordan Rivera"] },
+          { id: "expert", kind: "expert", values: ["Priya Shah"] },
+        ],
+        replacementProfile: "confidentiality_first",
+      },
+    );
+    expect(result.text).toContain("Witness John Doe");
+    expect(result.text).toContain("Expert Jane Smith");
+    expect(result.text).toContain("<email>");
+    expect(result.text).toContain("<phone number>");
+    expect(result.text).toContain("<SSN>");
+    expect(result.text).not.toMatch(/Jordan|Priya|lead@example|212|123-45/);
+  });
+
+  it("does not ambiguously restore a shared confidentiality placeholder", () => {
+    const result = scrubText("Email first@example.com and second@example.com.", {
+      replacementProfile: "confidentiality_first",
+    });
+    expect(result.text).toBe("Email <email> and <email>.");
+    expect(restoreText(result.text, result.vault)).toBe(result.text);
   });
 });

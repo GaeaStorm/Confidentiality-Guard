@@ -16,6 +16,7 @@ describe("combined prompt guard", () => {
       "Witness Jordan Rivera can be reached at (212) 555-0198. SSN 123-45-6789.",
     );
     expect(result.decision).toBe("sanitize");
+    expect(result.canOverride).toBe(true);
     expect(result.protection.sanitizedText).toContain("<name1>");
     expect(result.protection.sanitizedText).toContain("000-00-0001");
   });
@@ -38,6 +39,25 @@ describe("combined prompt guard", () => {
       "Review the attached questionnaire with 14 questions for offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands, and the Isle of Man. Assess whether an Irish company can conduct management activities locally without taxation under the offshore structure.",
     );
     expect(result.decision).toBe("flag");
+    expect(result.canOverride).toBe(true);
+  });
+
+  it("allows detailed personal conversation without treating it as confidential work", async () => {
+    const result = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "I met Sarah Thompson at a birthday dinner in Brooklyn last Thursday. I am embarrassed because I told her I feel lonely after my breakup and now I want help writing a thoughtful personal message.",
+    );
+    expect(result.decision).toBe("allow");
+  });
+
+  it("keeps hard identifier blocking active for personal conversation", async () => {
+    const result = await evaluateGuard(
+      defaultPolicy,
+      destination,
+      "This is personal: my Social Security number is 123-45-6789.",
+    );
+    expect(result.decision).toBe("block");
     expect(result.canOverride).toBe(false);
   });
 
@@ -91,7 +111,7 @@ describe("combined prompt guard", () => {
 
   it("allows flagged prompts to continue only when policy permits ignoring flags", async () => {
     const source = "Review the attached questionnaire with 14 questions for offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands, and the Isle of Man. Assess whether an Irish company can conduct management activities locally without taxation.";
-    const mustAdjust = await evaluateGuard(defaultPolicy, destination, source);
+    const mustAdjust = await evaluateGuard({ ...defaultPolicy, flagHandling: "must_adjust" }, destination, source);
     const canIgnore = await evaluateGuard({ ...defaultPolicy, flagHandling: "can_ignore" }, destination, source);
     expect(mustAdjust.decision).toBe("flag");
     expect(mustAdjust.canOverride).toBe(false);

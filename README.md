@@ -12,6 +12,7 @@ An early, local-first DLP guard for text and files submitted to ChatGPT, Clio, a
 - Converts ordinary identifiers into readable local pseudonyms or non-routable, format-preserving values.
 - Flags linkable legal narratives using document, structural, jurisdiction, issue-cluster, and optional local semantic-similarity signals.
 - Offers separate **Anonymize** and **Generalize** actions: deterministic identifier replacement plus an optional open-weight language model served only on loopback.
+- Uses a confidentiality-first profile: private names become stable generic names, emails/phones/SSNs become literal placeholders, and locations are generalized unless the minimum jurisdiction is legally material.
 - Scrubs text files, modern `.docx`/`.xlsx` files, and text-bearing PDFs in the browser before upload.
 - Lets policy owners choose whether flagged narratives can be ignored or must be adjusted.
 - Ships a zero-network semantic baseline and a 34-case narrative calibration benchmark.
@@ -43,6 +44,8 @@ llama-server -m /absolute/path/to/qwen3-4b-q4_k_m.gguf --host 127.0.0.1 --port 8
 ```
 
 The extension discovers the model ID from the server and never falls back to a cloud model. Prompt and document contents are not sent to an application server by this project. See [the agentic fine-tuning guide](training/README.md) for LoRA/GRPO training and reward evaluation.
+
+When using the MLX model and fine-tuned adapter included in this workspace, run `pnpm model:serve` instead of the generic `llama-server` command. Keep it running while the extension is active, then reload the unpacked extension after rebuilding it.
 
 After the safe lab works, visit a covered site and paste the same synthetic privileged example into a composer. The extension should interrupt the paste before any submission. Do not use real client or employee data for testing.
 

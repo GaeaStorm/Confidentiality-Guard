@@ -55,15 +55,17 @@ export class LocalModelClient {
   }
 
   async chat(messages: LocalChatMessage[]): Promise<string> {
-    const model = await this.getModelId();
+    await this.getModelId();
     const response = await this.fetchImpl(`${this.baseUrl}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model,
+        // MLX-LM maps this alias to the model configured by the local launch script.
+        model: "default_model",
         messages,
         temperature: 0.2,
-        max_tokens: 768,
+        max_tokens: 384,
+        repetition_penalty: 1.1,
         stream: false,
       }),
     });

@@ -5,8 +5,8 @@ import argparse
 from mlx_lm import generate, load
 
 
-SYSTEM = """Rewrite the supplied legal prompt to reduce re-identification risk while preserving its useful legal task.
-Return only the rewrite. Replace identifying details with functional roles or broader categories. Do not answer the task or invent facts. /no_think"""
+SYSTEM = """Rewrite the supplied legal prompt to reduce re-identification risk while preserving its useful legal task. Legal confidentiality is the first priority.
+Return only the rewrite. Use generic names for private people and literal <email>, <phone number>, and <SSN> placeholders. Generalize locations unless the minimum jurisdiction is legally material. Preserve public legal authorities. Do not answer the task or invent facts. /no_think"""
 
 HELD_OUT = """Analyze the draft memo covering 16 interviews in France, Belgium, Spain, and Italy for an internal investigation involving employee allegations, privilege, and regulators."""
 

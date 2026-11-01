@@ -27,6 +27,14 @@ llama-server -m /absolute/path/to/qwen3-4b-q4_k_m.gguf --host 127.0.0.1 --port 8
 
 The browser extension discovers the loaded model from `/v1/models`; serving a merged fine-tune later requires no extension change.
 
+For the currently trained MLX adapter in this workspace, start the exact server expected by the extension with:
+
+```bash
+pnpm model:serve
+```
+
+Keep that process running while using **Generalize**. The server binds only to `127.0.0.1:8080` and currently loads the base `Qwen3-4B-MLX-4bit` model. The experimental adapter is intentionally not used by the extension until it passes the legal-utility regression suite. The launch script forces Hugging Face and Transformers offline mode; after the initial model download it does not require Wi-Fi or perform a metadata check.
+
 ## 2. Test the reward loop
 
 ```bash
@@ -55,13 +63,15 @@ python -m agentic_rl.train_grpo \
   --use-4bit
 ```
 
-GRPO samples four candidate rewrites per source. Each reward is:
+GRPO samples four candidate rewrites per source. The implemented reward is:
 
 ```text
-0.60 × output equivalence + 0.40 × privacy − near-copy penalty
+0.50 × output equivalence + 0.35 × privacy + 0.15 × material-term preservation − near-copy penalty
 ```
 
 Candidates retaining too many declared sensitive terms are capped at a non-positive reward. Do not train on live client text until data governance, consent, isolation, retention, and deletion controls are approved. Keep a held-out set and run the repository's re-identification benchmark before promoting an adapter.
+
+The current confidentiality-first gate rejects a candidate with reward `-1` if it contains raw email, phone, SSN, or private-key material; omits a required literal placeholder; retains too many declared sensitive terms; or drops a declared legally material jurisdiction. Output equivalence affects ranking only after those gates pass.
 
 For a first production-quality run, seed the adapter with supervised examples before GRPO, keep the evaluator model fixed for the whole experiment, and have humans review a stratified sample of high-reward and borderline candidates.
 
@@ -89,3 +99,25 @@ llama-server -m artifacts/qwen3-4b-generalizer-q4_k_m.gguf \
 ```
 
 Reload the extension and select **Check again** in Settings. Because the extension discovers the loaded model, it will use the fine-tuned model automatically.
+
+## Agentic evaluation round
+
+On Apple Silicon, run the local generate-execute-judge-select loop with:
+
+```bash
+./run_agentic_round_1.sh
+```
+
+The selected and rejected candidates, reward components, original task outputs, and rewritten task outputs are written to `review/agentic-round-1-results.jsonl`. Review these records before converting selected candidates into additional training examples. See [the first completed round](runs/2026-10-30-agentic-round-1.md).
+
+## Apple Silicon feedback fine-tuning
+
+The class-project workflow can generate, critique, retry, score, and fine-tune entirely on Apple Silicon:
+
+```bash
+./run_mlx_agentic_feedback_r1.sh
+```
+
+This workflow uses raw synthetic prompts, not pre-scrubbed `policy_source` inputs. It samples candidates from the local policy model, gives each candidate structured privacy and legal-utility feedback, retries once, executes the original and rewritten tasks with a frozen local evaluator, and selects only confidentiality-passing candidates. The selected outputs become prompt-masked MLX LoRA training examples; chosen and rejected candidates remain in the review artifact for audit.
+
+This is reward-ranked RLAIF-style self-training rather than online GRPO. A run must still pass the frozen held-out regressions before its adapter is served by the extension.

@@ -38,6 +38,14 @@ describe("local recognition", () => {
     expect(result.report.disposition).toBe("transformed");
   });
 
+  it("does not mistake multiword jurisdictions for private people", async () => {
+    const recognizer = new RuleBasedLegalRecognizer();
+    const entities = await recognizer.recognize(
+      "Compare tax exposure in the Cayman Islands, the British Virgin Islands, and the Isle of Man.",
+    );
+    expect(entities.filter((entity) => entity.kind === "person")).toEqual([]);
+  });
+
   it("does not escalate a jurisdiction in an expressly generic template", async () => {
     const result = await scrubTextWithRecognition(
       "Draft a generic employment template for use in California.",

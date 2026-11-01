@@ -1,12 +1,12 @@
 import type { Policy } from "@confidentiality-guard/policy-engine";
 import { parseLocalDocument } from "./document-scrubber";
-import { evaluateGuard, guardReasons, type GuardEvaluation } from "./guard";
+import { evaluateGuard, type GuardEvaluation } from "./guard";
 import { suggestGeneralizedPrompt } from "./local-generalizer";
 import type { AuditEvent, Message, Response } from "./messages";
 
 type ScanSource = AuditEvent["source"];
 type Editable = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
-type DialogAction = "cancel" | "generalize" | "override" | "sanitize";
+type DialogAction = "cancel" | "generalize" | "override" | "personal" | "sanitize";
 type DialogResult = { action: DialogAction; replacement?: string };
 
 const serviceFromHost = (host: string): string => {
@@ -26,6 +26,16 @@ const send = async (message: Message): Promise<Response> => chrome.runtime.sendM
 
 let policyPromise: Promise<Policy> | undefined;
 let loadedPolicy: Policy | undefined;
+let personalModeForTab = false;
+const approvedPrompts = new Set<string>();
+
+const promptKey = (text: string): string => text.trim().replace(/\s+/g, " ");
+const approvePrompt = (text: string): void => {
+  if (text.trim()) approvedPrompts.add(promptKey(text));
+};
+const consumePromptApproval = (text: string): boolean => approvedPrompts.delete(promptKey(text));
+const requiresIntervention = (evaluation: GuardEvaluation): boolean =>
+  evaluation.decision === "block" || (!personalModeForTab && evaluation.decision !== "allow");
 const loadPolicy = (): Promise<Policy> => {
   policyPromise ??= send({ type: "GET_POLICY" }).then((response) => {
     if (!response.ok || !("policy" in response)) throw new Error("Unable to load policy");
@@ -129,13 +139,11 @@ const evaluate = async (text: string, source: ScanSource): Promise<GuardEvaluati
 };
 
 const dialogCopy = {
-  sanitize: { status: "Details found", title: "Ready to replace", body: "Names and numbers can be scrubbed locally." },
-  flag: { status: "High re-ID risk", title: "Matter may be identifiable", body: "The combination of facts is unusually specific." },
-  block: { status: "Blocked", title: "Secret detected", body: "Remove the secret before continuing." },
-  allow: { status: "Safe", title: "No intervention", body: "No configured risk signal was found." },
+  sanitize: { title: "Ready to replace" },
+  flag: { title: "Matter may be identifiable" },
+  block: { title: "Secret detected" },
+  allow: { title: "No intervention" },
 } as const;
-
-const humanize = (value: string): string => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 const showDialog = (
   evaluation: GuardEvaluation,
@@ -152,7 +160,7 @@ const showDialog = (
   const tone = evaluation.decision;
   const host = document.createElement("div");
   host.id = "confidentiality-guard-intervention";
-  host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;width:min(520px,calc(100vw - 24px));font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;pointer-events:none";
+  host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;width:min(440px,calc(100vw - 24px));font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;pointer-events:none";
   if (anchor) {
     const rect = anchor.getBoundingClientRect();
     const right = Math.max(12, window.innerWidth - rect.right);
@@ -166,77 +174,42 @@ const showDialog = (
       .card { --tone:#386f9c; --soft:#eef5fa; pointer-events:auto; overflow:hidden; color:#182126; background:#fff; border:1px solid #dfe4df; border-radius:18px; box-shadow:0 20px 60px rgba(21,37,31,.22); animation:cg-in .16s ease-out; }
       .card.flag { --tone:#a86720; --soft:#fbf3e9; }
       .card.block { --tone:#a3423d; --soft:#f9eceb; }
-      .window { display:flex; align-items:center; gap:7px; padding:11px 16px; color:#647078; border-bottom:1px solid #edf0ed; font-size:10px; }
-      .window i { display:block; width:6px; height:6px; border-radius:50%; background:#cbd2cd; box-shadow:10px 0 #cbd2cd,20px 0 #cbd2cd; margin-right:20px; }
-      .content { padding:18px; }
-      .status { display:inline-flex; align-items:center; gap:7px; padding:6px 9px; color:var(--tone); background:var(--soft); border-radius:999px; font-size:11px; font-weight:750; }
-      .status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--tone); }
-      h2 { margin:13px 0 5px; font-size:20px; line-height:1.25; letter-spacing:-.015em; }
-      .summary { margin:0; color:#647078; font-size:13px; line-height:1.45; }
-      .signals { display:flex; flex-wrap:wrap; gap:6px; margin:13px 0 0; }
-      .signals:empty { display:none; }
-      .signal { padding:5px 8px; color:var(--tone); background:var(--soft); border-radius:999px; font-size:10px; font-weight:700; }
-      .preview { max-height:132px; overflow:auto; margin:14px 0 0; padding:12px 13px; white-space:pre-wrap; word-break:break-word; color:#35433d; background:var(--soft); border:1px solid color-mix(in srgb,var(--tone) 35%,white); border-radius:11px; font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-      .reasons { margin:13px 0 0; padding:0; list-style:none; color:#647078; font-size:11px; line-height:1.5; }
-      .reasons li + li { margin-top:4px; }
-      .reasons li::before { content:"·"; margin-right:7px; color:var(--tone); font-weight:900; }
-      .actions { display:grid; gap:7px; margin-top:16px; }
-      button { width:100%; border:0; border-radius:11px; padding:11px 14px; font:750 12px/1.2 inherit; cursor:pointer; }
+      .content { padding:16px; }
+      h2 { margin:0; font-size:17px; line-height:1.25; letter-spacing:-.012em; }
+      .preview { max-height:112px; overflow:auto; margin:12px 0 0; padding:10px 11px; white-space:pre-wrap; word-break:break-word; color:#35433d; background:var(--soft); border:1px solid color-mix(in srgb,var(--tone) 30%,white); border-radius:10px; font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+      .feedback { margin:10px 0 0; color:#a3423d; font-size:11px; line-height:1.4; }
+      .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:12px; }
+      button { min-width:0; width:100%; border:0; border-radius:9px; padding:9px 10px; font:720 11px/1.25 inherit; cursor:pointer; }
       .primary { color:#fff; background:#173f38; }
       .block .primary { background:#a3423d; }
       .alternative { color:#173f38; background:#fff; border:1px solid #9bb2a9; }
       .alternative:hover { background:#f2f7f4; }
-      .secondary { padding:7px; color:#647078; background:transparent; font-weight:650; }
-      .privacy { margin:10px 0 0; color:#8a938e; font-size:9px; text-align:center; }
+      .secondary { grid-column:1/-1; padding:5px; color:#647078; background:transparent; font-weight:650; }
+      .privacy { margin:7px 0 0; color:#8a938e; font-size:9px; text-align:center; }
       @keyframes cg-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
       @media (prefers-reduced-motion:reduce) { .card { animation:none; } }
     </style>
-    <section class="card ${tone}" role="alertdialog" aria-labelledby="cg-title" aria-describedby="cg-summary">
-      <div class="window"><i></i><span class="destination"></span></div>
+    <section class="card ${tone}" role="alertdialog" aria-labelledby="cg-title">
       <div class="content">
-        <span class="status"></span>
         <h2 id="cg-title"></h2>
-        <p id="cg-summary" class="summary"></p>
-        <div class="signals"></div>
         <pre class="preview" hidden></pre>
-        <ul class="reasons"></ul>
+        <p class="feedback" role="status" hidden></p>
         <div class="actions"></div>
         <p class="privacy">On-device · prompt text is not logged</p>
       </div>
     </section>`;
-  const destinationLabel = shadow.querySelector<HTMLElement>(".destination");
-  const status = shadow.querySelector<HTMLElement>(".status");
   const title = shadow.querySelector<HTMLElement>("h2");
-  const summary = shadow.querySelector<HTMLElement>(".summary");
-  const signals = shadow.querySelector<HTMLElement>(".signals");
+  const feedback = shadow.querySelector<HTMLElement>(".feedback");
   const preview = shadow.querySelector<HTMLElement>(".preview");
-  const reasons = shadow.querySelector<HTMLUListElement>(".reasons");
   const actions = shadow.querySelector<HTMLElement>(".actions");
-  if (!destinationLabel || !status || !title || !summary || !signals || !preview || !reasons || !actions) throw new Error("Unable to render intervention");
-  destinationLabel.textContent = humanize(evaluation.policy.destination.service);
-  status.textContent = copy.status;
+  if (!title || !feedback || !preview || !actions) throw new Error("Unable to render intervention");
   title.textContent = copy.title;
-  summary.textContent = copy.body;
-  const signalKinds = evaluation.decision === "flag"
-    ? evaluation.protection.narrative.signals.map((signal) => signal.kind)
-    : evaluation.protection.scrub.report.transformations.map((item) => item.kind);
-  signals.replaceChildren(...Array.from(new Set(signalKinds)).slice(0, 4).map((kind) => {
-    const chip = document.createElement("span");
-    chip.className = "signal";
-    chip.textContent = humanize(kind);
-    return chip;
-  }));
   const replacement = evaluation.protection.sanitizedText;
   const hasReplacement = evaluation.protection.scrub.report.transformations.length > 0;
   if (hasReplacement) {
     preview.hidden = false;
     preview.textContent = replacement;
   }
-  reasons.replaceChildren(...guardReasons(evaluation).slice(0, 3).map((reason) => {
-    const item = document.createElement("li");
-    item.textContent = reason;
-    return item;
-  }));
   const finish = (result: DialogResult): void => {
     document.removeEventListener("keydown", onKeyDown, true);
     host.remove();
@@ -253,18 +226,19 @@ const showDialog = (
   };
   if (evaluation.decision === "sanitize") actions.append(makeButton("Replace & continue", "primary", "sanitize"));
   if (evaluation.decision === "flag" && options.allowGeneralize !== false) {
-    const generalize = makeButton("Generalize prompt", "primary", "generalize");
+    const generalize = makeButton("Generalize", "primary", "generalize");
     generalize.onclick = () => {
       generalize.disabled = true;
-      generalize.textContent = "Generalizing on-device…";
+      generalize.textContent = "Generalizing…";
       void suggestGeneralizedPrompt(sourceText).then((suggestion) => {
         if (suggestion.status === "ready" && suggestion.text) {
           finish({ action: "generalize", replacement: suggestion.text });
           return;
         }
         generalize.disabled = false;
-        generalize.textContent = "Generalize prompt";
-        summary.textContent = suggestion.message;
+        generalize.textContent = "Generalize";
+        feedback.hidden = false;
+        feedback.textContent = suggestion.message;
       });
     };
     actions.append(generalize);
@@ -273,7 +247,10 @@ const showDialog = (
     }
   }
   if (evaluation.decision === "block" && evaluation.protection.scrub.report.transformations.length > 0) actions.append(makeButton("Remove it", "primary", "sanitize"));
-  if (evaluation.canOverride) actions.append(makeButton("Continue once", "primary", "override"));
+  if (evaluation.policy.destination.service === "chatgpt" && evaluation.decision !== "block") {
+    actions.append(makeButton("Personal tab", "alternative", "personal"));
+  }
+  if (evaluation.canOverride) actions.append(makeButton("Continue once", "alternative", "override"));
   actions.append(makeButton(evaluation.decision === "block" ? "Close" : evaluation.decision === "flag" ? "Edit myself" : "Review", "secondary", "cancel"));
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") finish({ action: "cancel" });
@@ -312,10 +289,17 @@ document.addEventListener("paste", (event) => {
     const pastedPrompt = readEditable(editable);
     if (!pastedPrompt.trim()) return;
     void evaluate(pastedPrompt, "paste").then(async (evaluation) => {
-      if (evaluation.decision === "allow") return;
+      if (!requiresIntervention(evaluation)) return;
       const result = await showDialog(evaluation, pastedPrompt, editable);
-      if (result.action === "sanitize") replaceEditable(editable, evaluation.protection.sanitizedText);
-      if (result.action === "generalize" && result.replacement) replaceEditable(editable, result.replacement);
+      if (result.action === "personal") personalModeForTab = true;
+      if (result.action === "sanitize") {
+        replaceEditable(editable, evaluation.protection.sanitizedText);
+        approvePrompt(evaluation.protection.sanitizedText);
+      }
+      if (result.action === "generalize" && result.replacement) {
+        replaceEditable(editable, result.replacement);
+        approvePrompt(result.replacement);
+      }
     }).catch(() => undefined);
   }, 0);
 }, true);
@@ -327,16 +311,24 @@ document.addEventListener("submit", (event) => {
   const editables = Array.from(form.querySelectorAll<Editable>("textarea,input[type='text'],[contenteditable='true']"));
   const editable = editables.find((candidate) => readEditable(candidate).trim().length > 0);
   if (!editable) return;
+  if (consumePromptApproval(readEditable(editable))) return;
   event.preventDefault();
   void evaluate(readEditable(editable), "submit").then(async (evaluation) => {
-    if (evaluation.decision === "allow") return resumeSend(editable);
+    if (!requiresIntervention(evaluation)) return resumeSend(editable);
     const sourceText = readEditable(editable);
     const result = await showDialog(evaluation, sourceText, editable);
     if (result.action === "sanitize") {
       replaceEditable(editable, evaluation.protection.sanitizedText);
-      if (evaluation.decision === "sanitize") resumeSend(editable);
+      if (evaluation.decision !== "block") resumeSend(editable);
     }
-    if (result.action === "generalize" && result.replacement) replaceEditable(editable, result.replacement);
+    if (result.action === "generalize" && result.replacement) {
+      replaceEditable(editable, result.replacement);
+      resumeSend(editable);
+    }
+    if (result.action === "personal") {
+      personalModeForTab = true;
+      resumeSend(editable);
+    }
     if (result.action === "override") resumeSend(editable);
   });
 }, true);
@@ -349,17 +341,29 @@ document.addEventListener("click", (event) => {
   const scope: ParentNode = button.closest("form") ?? button.parentElement ?? document;
   const editable = Array.from(scope.querySelectorAll<Editable>("textarea,input[type='text'],[contenteditable='true']")).reverse().find((candidate) => readEditable(candidate).trim().length > 0);
   if (!editable) return;
+  if (consumePromptApproval(readEditable(editable))) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return resumeSend(editable, button);
+  }
   event.preventDefault();
   event.stopImmediatePropagation();
   void evaluate(readEditable(editable), "submit").then(async (evaluation) => {
-    if (evaluation.decision === "allow") return resumeSend(editable, button);
+    if (!requiresIntervention(evaluation)) return resumeSend(editable, button);
     const sourceText = readEditable(editable);
     const result = await showDialog(evaluation, sourceText, editable);
     if (result.action === "sanitize") {
       replaceEditable(editable, evaluation.protection.sanitizedText);
-      if (evaluation.decision === "sanitize") resumeSend(editable, button);
+      if (evaluation.decision !== "block") resumeSend(editable, button);
     }
-    if (result.action === "generalize" && result.replacement) replaceEditable(editable, result.replacement);
+    if (result.action === "generalize" && result.replacement) {
+      replaceEditable(editable, result.replacement);
+      resumeSend(editable, button);
+    }
+    if (result.action === "personal") {
+      personalModeForTab = true;
+      resumeSend(editable, button);
+    }
     if (result.action === "override") resumeSend(editable, button);
   });
 }, true);
@@ -368,17 +372,25 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || event.shiftKey || event.isComposing || !loadedPolicy) return;
   const editable = findEditable(event.target);
   if (!editable || !readEditable(editable).trim()) return;
+  if (consumePromptApproval(readEditable(editable))) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   void evaluate(readEditable(editable), "keyboard").then(async (evaluation) => {
-    if (evaluation.decision === "allow") return resumeSend(editable);
+    if (!requiresIntervention(evaluation)) return resumeSend(editable);
     const sourceText = readEditable(editable);
     const result = await showDialog(evaluation, sourceText, editable);
     if (result.action === "sanitize") {
       replaceEditable(editable, evaluation.protection.sanitizedText);
-      if (evaluation.decision === "sanitize") resumeSend(editable);
+      if (evaluation.decision !== "block") resumeSend(editable);
     }
-    if (result.action === "generalize" && result.replacement) replaceEditable(editable, result.replacement);
+    if (result.action === "generalize" && result.replacement) {
+      replaceEditable(editable, result.replacement);
+      resumeSend(editable);
+    }
+    if (result.action === "personal") {
+      personalModeForTab = true;
+      resumeSend(editable);
+    }
     if (result.action === "override") resumeSend(editable);
   });
 }, true);
@@ -397,11 +409,16 @@ document.addEventListener("change", (event) => {
       for (const file of files) {
         const document = await parseLocalDocument(file);
         const evaluation = await evaluate(document.text, "file");
-        if (evaluation.decision === "allow") {
+        if (!requiresIntervention(evaluation)) {
           approvedFiles.push(file);
           continue;
         }
         const result = await showDialog(evaluation, document.text, input, { allowGeneralize: false });
+        if (result.action === "personal") {
+          personalModeForTab = true;
+          approvedFiles.push(file);
+          continue;
+        }
         if (result.action === "override" && evaluation.canOverride) {
           approvedFiles.push(file);
           continue;

@@ -12,7 +12,12 @@ describe("LocalModelClient", () => {
     expect(fetch).toHaveBeenNthCalledWith(1, "http://127.0.0.1:8080/v1/models", expect.any(Object));
     expect(fetch).toHaveBeenNthCalledWith(2, "http://127.0.0.1:8080/v1/chat/completions", expect.objectContaining({ method: "POST" }));
     const request = fetch.mock.calls[1]?.[1] as RequestInit;
-    expect(JSON.parse(request.body as string)).toMatchObject({ model: "qwen-local", stream: false });
+    expect(JSON.parse(request.body as string)).toMatchObject({
+      model: "default_model",
+      max_tokens: 384,
+      repetition_penalty: 1.1,
+      stream: false,
+    });
   });
 
   it("reports unavailable instead of falling back to a network model", async () => {
