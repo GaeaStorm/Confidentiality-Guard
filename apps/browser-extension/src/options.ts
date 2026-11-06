@@ -11,7 +11,7 @@ const prepareModel = document.querySelector<HTMLButtonElement>("#prepare-model")
 
 const modelCopy: Record<LocalModelAvailability, string> = {
   available: "Ready",
-  unavailable: "Local server not running",
+  unavailable: "Local model helper not installed",
 };
 
 const renderModelStatus = (availability: LocalModelAvailability): void => {

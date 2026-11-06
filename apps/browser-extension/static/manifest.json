@@ -3,7 +3,7 @@
   "name": "Confidentiality Guard",
   "version": "0.1.0",
   "description": "Warns before confidential data is submitted to covered AI and legal tools.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "nativeMessaging"],
   "host_permissions": [
     "http://127.0.0.1:8080/*",
     "http://localhost:8080/*",

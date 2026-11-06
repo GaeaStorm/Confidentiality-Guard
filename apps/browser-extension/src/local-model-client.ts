@@ -18,6 +18,11 @@ export interface LocalModelClientOptions {
   fetch?: typeof fetch;
 }
 
+export interface LocalModelTransport {
+  availability(): Promise<LocalModelAvailability>;
+  chat(messages: LocalChatMessage[]): Promise<string>;
+}
+
 const DEFAULT_BASE_URL = "http://127.0.0.1:8080";
 
 const parseResponse = async <T>(response: Response): Promise<T> => {
@@ -76,4 +81,113 @@ export class LocalModelClient {
   }
 }
 
-export const localModelClient = new LocalModelClient();
+interface NativeHostResponse {
+  id?: number;
+  ok?: boolean;
+  text?: string;
+  error?: string;
+}
+
+interface PendingNativeRequest {
+  resolve: (response: NativeHostResponse) => void;
+  reject: (error: Error) => void;
+  timeout: ReturnType<typeof setTimeout>;
+}
+
+const NATIVE_HOST_NAME = "com.confidentiality_guard.model";
+
+/** Chrome starts this host on demand; no localhost listener or desktop launch is required. */
+export class NativeModelClient implements LocalModelTransport {
+  private port: chrome.runtime.Port | undefined;
+  private nextId = 1;
+  private readonly pending = new Map<number, PendingNativeRequest>();
+
+  private connect(): chrome.runtime.Port {
+    if (this.port) return this.port;
+    if (typeof chrome === "undefined" || typeof chrome.runtime?.connectNative !== "function") {
+      throw new Error("Native model messaging is unavailable.");
+    }
+    const port = chrome.runtime.connectNative(NATIVE_HOST_NAME);
+    port.onMessage.addListener((message: NativeHostResponse) => {
+      if (typeof message.id !== "number") return;
+      const request = this.pending.get(message.id);
+      if (!request) return;
+      clearTimeout(request.timeout);
+      this.pending.delete(message.id);
+      if (message.ok === false) request.reject(new Error(message.error ?? "The native model host failed."));
+      else request.resolve(message);
+    });
+    port.onDisconnect.addListener(() => {
+      const message = chrome.runtime.lastError?.message ?? "The native model host disconnected.";
+      this.port = undefined;
+      for (const request of this.pending.values()) {
+        clearTimeout(request.timeout);
+        request.reject(new Error(message));
+      }
+      this.pending.clear();
+    });
+    this.port = port;
+    return port;
+  }
+
+  private request(payload: object, timeoutMs: number): Promise<NativeHostResponse> {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      const timeout = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error("The native model host timed out."));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timeout });
+      try {
+        this.connect().postMessage({ id, ...payload });
+      } catch (error) {
+        clearTimeout(timeout);
+        this.pending.delete(id);
+        reject(error instanceof Error ? error : new Error("Unable to start the native model host."));
+      }
+    });
+  }
+
+  async availability(): Promise<LocalModelAvailability> {
+    try {
+      await this.request({ type: "ping" }, 5_000);
+      return "available";
+    } catch {
+      return "unavailable";
+    }
+  }
+
+  async chat(messages: LocalChatMessage[]): Promise<string> {
+    const response = await this.request({
+      type: "chat",
+      messages,
+      temperature: 0.2,
+      max_tokens: 384,
+      repetition_penalty: 1.1,
+    }, 180_000);
+    if (!response.text?.trim()) throw new Error("The native model host returned no text.");
+    return response.text.trim();
+  }
+}
+
+export class AutomaticLocalModelClient implements LocalModelTransport {
+  constructor(
+    private readonly nativeClient: LocalModelTransport = new NativeModelClient(),
+    private readonly developmentFallback: LocalModelTransport = new LocalModelClient(),
+  ) {}
+
+  async availability(): Promise<LocalModelAvailability> {
+    if (await this.nativeClient.availability() === "available") return "available";
+    return this.developmentFallback.availability();
+  }
+
+  async chat(messages: LocalChatMessage[]): Promise<string> {
+    try {
+      return await this.nativeClient.chat(messages);
+    } catch {
+      return this.developmentFallback.chat(messages);
+    }
+  }
+}
+
+export const localModelClient: LocalModelTransport = new AutomaticLocalModelClient();

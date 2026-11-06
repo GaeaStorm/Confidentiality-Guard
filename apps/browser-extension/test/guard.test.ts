@@ -132,7 +132,7 @@ describe("combined prompt guard", () => {
   it("does not use a remote fallback when the local model is unavailable", async () => {
     vi.stubGlobal("chrome", { runtime: { sendMessage: vi.fn(async () => ({ ok: true, suggestion: {
       status: "unavailable",
-      message: "Start the local model server on 127.0.0.1:8080, then try again.",
+      message: "Install or repair the local model helper, then try again.",
     } })) } });
     const suggestion = await suggestGeneralizedPrompt("Private source prompt");
     expect(suggestion.status).toBe("unavailable");

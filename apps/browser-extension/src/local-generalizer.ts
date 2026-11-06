@@ -82,7 +82,7 @@ export const suggestGeneralizedPromptInBackground = async (source: string): Prom
   try {
     const availability = await localModelClient.availability();
     if (availability === "unavailable") {
-      return { status: "unavailable", message: "Start the local model server on 127.0.0.1:8080, then try again." };
+      return { status: "unavailable", message: "Install or repair the local model helper, then try again." };
     }
     const text = removeConsecutiveRepetition(cleanModelText(await localModelClient.chat([
       { role: "system", content: systemPrompt },
