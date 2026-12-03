@@ -22,3 +22,5 @@ await build({
 
 await cp("static", "dist", { recursive: true });
 await cp("node_modules/pdfjs-dist/build/pdf.worker.min.mjs", "dist/pdf.worker.min.mjs");
+await cp("node_modules/pdfjs-dist/cmaps", "dist/pdf-cmaps", { recursive: true });
+await cp("node_modules/pdfjs-dist/standard_fonts", "dist/pdf-fonts", { recursive: true });

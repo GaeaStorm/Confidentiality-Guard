@@ -119,13 +119,19 @@ def run() -> None:
             request_type = request.get("type")
             if request_type == "ping":
                 response = {"id": request_id, "ok": True, "model": HOST_MODEL, "loaded": runtime.model is not None}
+            elif request_type == "load":
+                runtime.load()
+                response = {"id": request_id, "ok": True, "loaded": True}
             elif request_type == "chat":
                 response = {"id": request_id, "ok": True, "text": runtime.chat(request)}
             else:
                 raise ValueError("Unsupported native model request.")
         except Exception as error:  # Native boundary: return a safe error and keep the host alive.
             traceback.print_exc(file=sys.stderr)
-            response = {"id": request_id, "ok": False, "error": str(error)}
+            message = str(error)
+            if request_type == "load":
+                message = "The local model could not load. Check that the helper and model files are installed."
+            response = {"id": request_id, "ok": False, "error": message}
         write_message(response)
 
 

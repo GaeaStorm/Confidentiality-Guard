@@ -17,8 +17,8 @@
         </div>
       </section>
       <section class="setting-card model-card" aria-labelledby="local-model-title">
-        <div><h2 id="local-model-title">Local generalization model</h2><p>Connects only to the open-weight model server at 127.0.0.1:8080. Prompt text never leaves this device.</p></div>
-        <div class="model-row"><span id="model-status" class="model-status">Checking…</span><button id="prepare-model" type="button">Check again</button></div>
+        <div><h2 id="local-model-title">Local generalization model</h2><p>Generalize starts the model automatically. You can also load it here.</p></div>
+        <div class="model-row"><span id="model-status" class="model-status" role="status"></span><button id="start-model" type="button">Start local model</button></div>
       </section>
       <label for="policy">Policy JSON</label>
       <textarea id="policy" spellcheck="false"></textarea>

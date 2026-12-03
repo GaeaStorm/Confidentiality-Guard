@@ -145,13 +145,52 @@ const dialogCopy = {
   allow: { title: "No intervention" },
 } as const;
 
+let dismissDialog: (() => void) | undefined;
+
+const makeDialogDraggable = (host: HTMLElement, header: HTMLElement, signal: AbortSignal): void => {
+  let drag: { pointerId: number; offsetX: number; offsetY: number } | undefined;
+  const position = (left: number, top: number): void => {
+    const margin = 12;
+    host.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - host.offsetWidth - margin))}px`;
+    host.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - host.offsetHeight - margin))}px`;
+    host.style.right = "auto";
+    host.style.bottom = "auto";
+  };
+
+  header.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || drag) return;
+    const rect = host.getBoundingClientRect();
+    header.setPointerCapture(event.pointerId);
+    drag = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+    event.preventDefault();
+  });
+  header.addEventListener("pointermove", (event) => {
+    if (drag?.pointerId !== event.pointerId) return;
+    position(event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+  });
+  header.addEventListener("lostpointercapture", (event) => {
+    if (drag?.pointerId === event.pointerId) drag = undefined;
+  });
+  const observer = new ResizeObserver(() => {
+    if (!host.style.left) return;
+    const rect = host.getBoundingClientRect();
+    position(rect.left, rect.top);
+  });
+  observer.observe(host);
+  window.addEventListener("resize", () => {
+    const rect = host.getBoundingClientRect();
+    position(rect.left, rect.top);
+  }, { signal });
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+};
+
 const showDialog = (
   evaluation: GuardEvaluation,
   sourceText: string,
   anchor?: Element | null,
   options: { allowGeneralize?: boolean } = {},
 ): Promise<DialogResult> => new Promise((resolve) => {
-  document.querySelector("#confidentiality-guard-intervention")?.remove();
+  dismissDialog?.();
   const restoreEditorFocus = anchor instanceof HTMLElement
     && (anchor instanceof HTMLInputElement || anchor instanceof HTMLTextAreaElement || anchor.isContentEditable)
     ? createFocusRestorer(anchor)
@@ -160,21 +199,23 @@ const showDialog = (
   const tone = evaluation.decision;
   const host = document.createElement("div");
   host.id = "confidentiality-guard-intervention";
-  host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;width:min(440px,calc(100vw - 24px));font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;pointer-events:none";
+  host.style.cssText = "position:fixed;z-index:2147483647;right:12px;bottom:12px;width:min(440px,calc(100vw - 24px));font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;pointer-events:none";
   if (anchor) {
     const rect = anchor.getBoundingClientRect();
     const right = Math.max(12, window.innerWidth - rect.right);
-    host.style.right = `${Math.min(right, Math.max(12, window.innerWidth - 320))}px`;
+    host.style.right = `${Math.min(right, Math.max(12, window.innerWidth - 452))}px`;
   }
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML = `
     <style>
       :host { color-scheme: light; }
       * { box-sizing: border-box; }
-      .card { --tone:#386f9c; --soft:#eef5fa; pointer-events:auto; overflow:hidden; color:#182126; background:#fff; border:1px solid #dfe4df; border-radius:18px; box-shadow:0 20px 60px rgba(21,37,31,.22); animation:cg-in .16s ease-out; }
+      .card { --tone:#386f9c; --soft:#eef5fa; display:flex; flex-direction:column; max-height:calc(100dvh - 24px); pointer-events:auto; overflow:hidden; color:#182126; background:#fff; border:1px solid #dfe4df; border-radius:18px; box-shadow:0 20px 60px rgba(21,37,31,.22); animation:cg-in .16s ease-out; }
       .card.flag { --tone:#a86720; --soft:#fbf3e9; }
       .card.block { --tone:#a3423d; --soft:#f9eceb; }
-      .content { padding:16px; }
+      .drag-header { flex:none; padding:16px 16px 0; cursor:grab; user-select:none; touch-action:none; }
+      .drag-header:active { cursor:grabbing; }
+      .content { padding:0 16px 16px; overflow:auto; }
       h2 { margin:0; font-size:17px; line-height:1.25; letter-spacing:-.012em; }
       .preview { max-height:112px; overflow:auto; margin:12px 0 0; padding:10px 11px; white-space:pre-wrap; word-break:break-word; color:#35433d; background:var(--soft); border:1px solid color-mix(in srgb,var(--tone) 30%,white); border-radius:10px; font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
       .feedback { margin:10px 0 0; color:#a3423d; font-size:11px; line-height:1.4; }
@@ -190,8 +231,8 @@ const showDialog = (
       @media (prefers-reduced-motion:reduce) { .card { animation:none; } }
     </style>
     <section class="card ${tone}" role="alertdialog" aria-labelledby="cg-title">
+      <div class="drag-header" title="Drag to move"><h2 id="cg-title"></h2></div>
       <div class="content">
-        <h2 id="cg-title"></h2>
         <pre class="preview" hidden></pre>
         <p class="feedback" role="status" hidden></p>
         <div class="actions"></div>
@@ -199,10 +240,11 @@ const showDialog = (
       </div>
     </section>`;
   const title = shadow.querySelector<HTMLElement>("h2");
+  const header = shadow.querySelector<HTMLElement>(".drag-header");
   const feedback = shadow.querySelector<HTMLElement>(".feedback");
   const preview = shadow.querySelector<HTMLElement>(".preview");
   const actions = shadow.querySelector<HTMLElement>(".actions");
-  if (!title || !feedback || !preview || !actions) throw new Error("Unable to render intervention");
+  if (!title || !header || !feedback || !preview || !actions) throw new Error("Unable to render intervention");
   title.textContent = copy.title;
   const replacement = evaluation.protection.sanitizedText;
   const hasReplacement = evaluation.protection.scrub.report.transformations.length > 0;
@@ -210,12 +252,16 @@ const showDialog = (
     preview.hidden = false;
     preview.textContent = replacement;
   }
-  const finish = (result: DialogResult): void => {
-    document.removeEventListener("keydown", onKeyDown, true);
+  const lifetime = new AbortController();
+  const finish = (result: DialogResult, restoreFocus = true): void => {
+    if (lifetime.signal.aborted) return;
+    lifetime.abort();
+    dismissDialog = undefined;
     host.remove();
-    if (result.action === "cancel") restoreEditorFocus?.();
+    if (result.action === "cancel" && restoreFocus) restoreEditorFocus?.();
     resolve(result);
   };
+  dismissDialog = () => finish({ action: "cancel" }, false);
   const makeButton = (label: string, className: string, action: DialogAction): HTMLButtonElement => {
     const button = document.createElement("button");
     button.type = "button";
@@ -231,6 +277,7 @@ const showDialog = (
       generalize.disabled = true;
       generalize.textContent = "Generalizing…";
       void suggestGeneralizedPrompt(sourceText).then((suggestion) => {
+        if (lifetime.signal.aborted) return;
         if (suggestion.status === "ready" && suggestion.text) {
           finish({ action: "generalize", replacement: suggestion.text });
           return;
@@ -255,8 +302,9 @@ const showDialog = (
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") finish({ action: "cancel" });
   };
-  document.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("keydown", onKeyDown, { capture: true, signal: lifetime.signal });
   document.documentElement.append(host);
+  makeDialogDraggable(host, header, lifetime.signal);
   shadow.querySelector<HTMLButtonElement>(".primary, .secondary")?.focus();
 });
 

@@ -2,6 +2,9 @@ import { defaultPolicy, type Policy } from "@confidentiality-guard/policy-engine
 import { evaluateGuard, guardReasons } from "./guard";
 import { suggestGeneralizedPrompt } from "./local-generalizer";
 import type { Response } from "./messages";
+import { bindPlaygroundPdf } from "./playground-pdf";
+
+bindPlaygroundPdf();
 
 const hosts: Record<string, string> = {
   chatgpt: "chatgpt.com",

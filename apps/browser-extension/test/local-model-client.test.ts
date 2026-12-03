@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AutomaticLocalModelClient, LocalModelClient, type LocalModelTransport } from "../src/local-model-client";
+import { AutomaticLocalModelClient, LocalModelClient, NativeModelClient, type LocalModelTransport } from "../src/local-model-client";
 
 describe("LocalModelClient", () => {
   it("discovers the loaded model and sends an OpenAI-compatible chat request", async () => {
@@ -55,5 +55,28 @@ describe("LocalModelClient", () => {
 
     await expect(client.availability()).resolves.toBe("available");
     await expect(client.chat([{ role: "user", content: "Rewrite" }])).resolves.toBe("HTTP rewrite");
+  });
+
+  it("waits for actual native model readiness and shares concurrent start requests", async () => {
+    const onMessage = { addListener: vi.fn<(listener: (message: object) => void) => void>() };
+    const postMessage = vi.fn();
+    const connectNative = vi.fn(() => ({ postMessage, onMessage, onDisconnect: { addListener: vi.fn() } }));
+    vi.stubGlobal("chrome", { runtime: { connectNative } });
+    try {
+      const client = new NativeModelClient();
+      const first = client.start();
+      expect(client.start()).toBe(first);
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ id: 1, type: "load" });
+      const respond = onMessage.addListener.mock.calls[0]![0];
+      respond({ id: 1, ok: true, loaded: false });
+      await expect(first).rejects.toThrow("did not confirm");
+
+      const retry = client.start();
+      respond({ id: 2, ok: true, loaded: true });
+      await expect(retry).resolves.toBeUndefined();
+      expect(connectNative).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

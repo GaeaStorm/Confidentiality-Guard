@@ -38,6 +38,57 @@
         <div class="why-panel"><h3>Why this decision</h3><ul id="findings"></ul></div>
         <div id="sanitized-panel" class="sanitized-panel hidden"><div><h3 id="replacement-title">Local replacement</h3><p id="replacement-help">Review before using.</p></div><textarea id="sanitized" readonly></textarea><div class="replacement-actions"><button id="use-sanitized" class="secondary-action">Use replacement</button><button id="use-anonymized" class="secondary-action hidden">Anonymize</button></div></div>
       </section>
+      <section id="pdf-workspace" class="workspace-card pdf-workspace" aria-labelledby="pdf-title">
+        <h2 id="pdf-title">Anonymize a PDF</h2>
+        <p>Replace companies, brands, addresses and identifying dates with consistent placeholders.</p>
+        <div class="pdf-inputs">
+          <div><label for="pdf-file">Searchable PDF</label><input type="file" id="pdf-file" accept=".pdf,application/pdf"></div>
+          <div><label for="pdf-task">What should the PDF preserve?</label><input type="text" id="pdf-task" placeholder="Verify net revenue and operating cash flow" maxlength="1000"></div>
+        </div>
+        <p id="pdf-status" role="status"></p>
+        <div id="pdf-review" hidden>
+          <div class="pdf-review-head">
+            <p id="pdf-figure-count" aria-live="polite"></p>
+            <button id="pdf-show-figures" type="button">Show matches</button>
+          </div>
+          <details id="pdf-match-details" hidden>
+            <summary>Review protected rows and headings</summary>
+            <div id="pdf-match-list"></div>
+          </details>
+          <div class="pdf-review-grid">
+            <div class="pdf-preview">
+              <div class="pdf-page-nav">
+                <button id="pdf-prev" type="button" aria-label="Previous page">←</button>
+                <select id="pdf-page" aria-label="Preview page"></select>
+                <button id="pdf-next" type="button" aria-label="Next page">→</button>
+              </div>
+              <label for="pdf-mode">Drag on the page to mark a region</label>
+              <select id="pdf-mode"><option value="redact">Substitute region</option><option value="protect">Protect region</option></select>
+              <div id="pdf-stage" class="pdf-stage">
+                <canvas id="pdf-canvas" aria-label="Original PDF page preview"></canvas>
+                <div id="pdf-marks" aria-hidden="true"></div>
+              </div>
+              <p class="pdf-legend"><span class="pdf-legend-protected">Protected</span><span class="pdf-legend-redacted">Substitution</span></p>
+            </div>
+            <div class="pdf-selections">
+              <h3>Substitutions</h3>
+              <p>Review the suggested replacements and check images or logos. Exact figures can still identify a source.</p>
+              <p id="pdf-model-status" class="pdf-model-status" role="status"></p>
+              <button id="pdf-model-retry" type="button" hidden>Retry local model</button>
+              <label for="pdf-term">Add exact text</label>
+              <div class="pdf-add-row"><input type="text" id="pdf-term" placeholder="Company name or alias" maxlength="150"><button id="pdf-add" type="button">Add</button></div>
+              <select id="pdf-term-company" aria-label="Assign placeholder"><option value="new">New company</option><option value="identifier">Other identifier</option></select>
+              <div id="pdf-terms"></div>
+              <div id="pdf-regions"></div>
+            </div>
+          </div>
+          <p id="pdf-conflict" role="alert"></p>
+          <div class="pdf-export">
+            <label><input type="checkbox" id="pdf-confirm"> I reviewed the substitutions and the figures to keep.</label>
+            <button id="pdf-export" type="button" disabled>Download anonymized PDF</button>
+          </div>
+        </div>
+      </section>
       <p class="privacy">The lab logs no prompt text, matched values, or source-document identity. Results are a risk-control aid, not a legal conclusion.</p>
     </main>
     <script src="playground.js"></script>

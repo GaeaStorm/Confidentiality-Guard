@@ -17,14 +17,23 @@ fi
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
-HOST_PATH="$PROJECT_DIR/training/run_native_model_host.sh"
+SOURCE_DIR="$PROJECT_DIR/training"
+INSTALL_ROOT="$HOME/Library/Application Support/Confidentiality Guard"
 TEMPLATE="$SCRIPT_DIR/native-host-manifest.json.template"
 
-if [ ! -x "$PROJECT_DIR/training/.venv/bin/python" ]; then
-  echo "The bundled MLX runtime is missing: $PROJECT_DIR/training/.venv" >&2
+if [ ! -x "$SOURCE_DIR/.venv/bin/python" ]; then
+  echo "The project MLX runtime is missing: $SOURCE_DIR/.venv" >&2
   exit 1
 fi
-chmod +x "$HOST_PATH"
+
+# Chrome's child process can be denied access to scripts under Documents.
+umask 077
+mkdir -p "$INSTALL_ROOT"
+HOST_DIR=$(mktemp -d "$INSTALL_ROOT/host.XXXXXXXX")
+HOST_PATH="$HOST_DIR/run_native_model_host.sh"
+ditto "$SOURCE_DIR/.venv" "$HOST_DIR/.venv"
+install -m 0755 "$SOURCE_DIR/run_native_model_host.sh" "$HOST_PATH"
+install -m 0644 "$SOURCE_DIR/native_model_host.py" "$HOST_DIR/native_model_host.py"
 
 ESCAPED_HOST_PATH=$(printf '%s' "$HOST_PATH" | sed 's/[&|]/\\&/g')
 TMP_MANIFEST=$(mktemp -t confidentiality-guard-host.XXXXXX)

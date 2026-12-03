@@ -1,34 +1,12 @@
 import type { FlagHandling, Policy } from "@confidentiality-guard/policy-engine";
-import { getLocalModelAvailability, prepareLocalGeneralizer, type LocalModelAvailability } from "./local-generalizer";
+import { bindModelLauncher } from "./model-launcher";
 import type { Response } from "./messages";
 
 const editor = document.querySelector<HTMLTextAreaElement>("#policy");
 const status = document.querySelector<HTMLElement>("#status");
 const save = document.querySelector<HTMLButtonElement>("#save");
 const flagInputs = Array.from(document.querySelectorAll<HTMLInputElement>("input[name='flag-handling']"));
-const modelStatus = document.querySelector<HTMLElement>("#model-status");
-const prepareModel = document.querySelector<HTMLButtonElement>("#prepare-model");
-
-const modelCopy: Record<LocalModelAvailability, string> = {
-  available: "Ready",
-  unavailable: "Local model helper not installed",
-};
-
-const renderModelStatus = (availability: LocalModelAvailability): void => {
-  if (modelStatus) modelStatus.textContent = modelCopy[availability];
-  if (prepareModel) {
-    prepareModel.hidden = false;
-    prepareModel.disabled = false;
-  }
-};
-
-void getLocalModelAvailability().then(renderModelStatus);
-
-prepareModel?.addEventListener("click", () => {
-  prepareModel.disabled = true;
-  if (modelStatus) modelStatus.textContent = "Checking local model server…";
-  void prepareLocalGeneralizer().then(renderModelStatus).catch(() => renderModelStatus("unavailable"));
-});
+bindModelLauncher();
 
 const setStatus = (message: string, error = false): void => {
   if (!status) return;

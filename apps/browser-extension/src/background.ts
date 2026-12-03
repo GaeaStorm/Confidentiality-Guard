@@ -1,6 +1,8 @@
 import { defaultPolicy, type Policy } from "@confidentiality-guard/policy-engine";
 import type { AuditEvent, Message, Response } from "./messages";
 import { getLocalModelAvailabilityInBackground, suggestGeneralizedPromptInBackground } from "./local-generalizer";
+import { nativeModelClient } from "./local-model-client";
+import { MAX_PDF_ENTITY_CHARS, pdfBrandInstructions, pdfEntityInstructions, readPdfEntityGroups } from "./pdf-entity-scan";
 
 const EVENTS_KEY = "auditEvents";
 const POLICY_KEY = "policy";
@@ -21,7 +23,7 @@ const appendAuditEvent = async (event: AuditEvent): Promise<void> => {
   await chrome.storage.local.set({ [EVENTS_KEY]: [event, ...events].slice(0, MAX_EVENTS) });
 };
 
-chrome.runtime.onMessage.addListener((message: Message, _sender, sendResponse: (response: Response) => void) => {
+chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse: (response: Response) => void) => {
   void (async () => {
     try {
       switch (message.type) {
@@ -38,9 +40,31 @@ chrome.runtime.onMessage.addListener((message: Message, _sender, sendResponse: (
         case "GET_LOCAL_MODEL_STATUS":
           sendResponse({ ok: true, availability: await getLocalModelAvailabilityInBackground() });
           break;
+        case "START_LOCAL_MODEL":
+          if (!sender.url?.startsWith(chrome.runtime.getURL(""))) {
+            sendResponse({ ok: false, error: "Start the model from the Confidentiality Guard menu." });
+            break;
+          }
+          await nativeModelClient.start();
+          sendResponse({ ok: true });
+          break;
         case "GENERALIZE_PROMPT":
           sendResponse({ ok: true, suggestion: await suggestGeneralizedPromptInBackground(message.source) });
           break;
+        case "FIND_PDF_ENTITY_NAMES": {
+          const { excerpt } = message;
+          if (sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL("playground.html")
+            || typeof excerpt !== "string" || !excerpt.trim() || excerpt.length > MAX_PDF_ENTITY_CHARS) {
+            sendResponse({ ok: false, error: "Open a searchable PDF in the extension’s Playground." });
+            break;
+          }
+          const answer = await nativeModelClient.chat([
+            { role: "system", content: message.brands ? pdfBrandInstructions : pdfEntityInstructions },
+            { role: "user", content: JSON.stringify({ filingExcerpt: excerpt }) },
+          ]);
+          sendResponse({ ok: true, groups: readPdfEntityGroups(answer, excerpt) });
+          break;
+        }
         case "AUDIT_EVENT":
           await appendAuditEvent(message.event);
           sendResponse({ ok: true });

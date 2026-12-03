@@ -38,10 +38,19 @@ def main() -> None:
     try:
         send(process.stdin, {"id": 1, "type": "ping"})
         ping = receive(process.stdout)
-        if ping.get("ok") is not True:
+        if ping.get("ok") is not True or ping.get("loaded") is not False:
             raise RuntimeError(str(ping))
+        send(process.stdin, {"id": 2, "type": "load"})
+        started = receive(process.stdout)
+        if started != {"id": 2, "ok": True, "loaded": True}:
+            raise RuntimeError(str(started))
+        send(process.stdin, {"id": 3, "type": "ping"})
+        ready = receive(process.stdout)
+        if ready.get("id") != 3 or ready.get("loaded") is not True:
+            raise RuntimeError(str(ready))
+        print("Native model loaded and ready.", flush=True)
         send(process.stdin, {
-            "id": 2,
+            "id": 4,
             "type": "chat",
             "messages": [
                 {"role": "system", "content": "Return only a concise privacy-preserving rewrite. /no_think"},

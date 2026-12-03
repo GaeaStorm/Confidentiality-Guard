@@ -1,6 +1,6 @@
 # Automatic local model helper for macOS
 
-The browser extension uses Chrome Native Messaging to start the MLX model only when Generalize is used. It does not open a localhost port, does not require a desktop launcher, and remains offline after the model and runtime have been installed.
+From the Confidentiality Guard toolbar menu or Settings, click **Start local model** to load the model. The button reports when the model is ready. **Generalize** also loads the model on demand. Both actions use Chrome Native Messaging and work offline once the helper and model are installed.
 
 For the unpacked class-project build:
 
@@ -8,6 +8,6 @@ For the unpacked class-project build:
 2. Run `./packaging/macos/install_native_host.sh <extension-id>` once.
 3. Reload the extension.
 
-Chrome or Edge will subsequently start `training/run_native_model_host.sh` automatically. The current installer registers the checked-out workspace runtime, which is appropriate for development and classroom distribution on the same Mac.
+The setup copies the helper and MLX virtual environment to `~/Library/Application Support/Confidentiality Guard`. Chrome or Edge launches the installed copy on request from the extension. Run setup again when updating the helper. This development installer uses the Mac's existing Python installation and cached model. Its uninstall script removes the browser registrations.
 
 A signed release should bundle the MLX runtime and the approximately 2.1 GB model snapshot inside an installed application-support directory, then render the same native-host manifest with the release extension's fixed ID. Native Messaging still starts that bundled helper on demand; no login item or always-running server is required.

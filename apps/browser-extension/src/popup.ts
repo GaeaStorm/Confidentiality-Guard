@@ -1,4 +1,7 @@
 import type { AuditEvent, Response } from "./messages";
+import { bindModelLauncher } from "./model-launcher";
+
+bindModelLauncher();
 
 const eventCopy = (event: AuditEvent): { title: string; outcome: string } => {
   const decision = event.guardDecision ?? event.decision;

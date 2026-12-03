@@ -124,8 +124,6 @@ export const getLocalModelAvailability = async (): Promise<LocalModelAvailabilit
   return response.ok && response.availability ? response.availability : "unavailable";
 };
 
-export const prepareLocalGeneralizer = getLocalModelAvailability;
-
 export const suggestGeneralizedPrompt = async (source: string): Promise<GeneralizationSuggestion> => {
   const response: { ok: boolean; suggestion?: GeneralizationSuggestion; error?: string } = await sendRuntimeMessage<{
     ok: boolean;

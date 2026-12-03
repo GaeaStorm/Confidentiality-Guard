@@ -84,6 +84,7 @@ export class LocalModelClient {
 interface NativeHostResponse {
   id?: number;
   ok?: boolean;
+  loaded?: boolean;
   text?: string;
   error?: string;
 }
@@ -100,6 +101,7 @@ const NATIVE_HOST_NAME = "com.confidentiality_guard.model";
 export class NativeModelClient implements LocalModelTransport {
   private port: chrome.runtime.Port | undefined;
   private nextId = 1;
+  private starting: Promise<void> | undefined;
   private readonly pending = new Map<number, PendingNativeRequest>();
 
   private connect(): chrome.runtime.Port {
@@ -109,16 +111,19 @@ export class NativeModelClient implements LocalModelTransport {
     }
     const port = chrome.runtime.connectNative(NATIVE_HOST_NAME);
     port.onMessage.addListener((message: NativeHostResponse) => {
-      if (typeof message.id !== "number") return;
+      if (typeof message?.id !== "number") return;
       const request = this.pending.get(message.id);
       if (!request) return;
       clearTimeout(request.timeout);
       this.pending.delete(message.id);
-      if (message.ok === false) request.reject(new Error(message.error ?? "The native model host failed."));
+      if (message.ok !== true) request.reject(new Error(message.error ?? "The local model helper returned an error."));
       else request.resolve(message);
     });
     port.onDisconnect.addListener(() => {
-      const message = chrome.runtime.lastError?.message ?? "The native model host disconnected.";
+      const detail = chrome.runtime.lastError?.message ?? "";
+      const message = /not found|forbidden|not registered/i.test(detail)
+        ? "Install or register the Confidentiality Guard helper for this browser once, then try again."
+        : "The local model helper disconnected. Try starting it again.";
       this.port = undefined;
       for (const request of this.pending.values()) {
         clearTimeout(request.timeout);
@@ -157,6 +162,15 @@ export class NativeModelClient implements LocalModelTransport {
     }
   }
 
+  start(): Promise<void> {
+    this.starting ??= this.request({ type: "load" }, 120_000).then((response) => {
+      if (response.loaded !== true) throw new Error("The local model helper did not confirm that the model loaded.");
+    }).finally(() => {
+      this.starting = undefined;
+    });
+    return this.starting;
+  }
+
   async chat(messages: LocalChatMessage[]): Promise<string> {
     const response = await this.request({
       type: "chat",
@@ -190,4 +204,5 @@ export class AutomaticLocalModelClient implements LocalModelTransport {
   }
 }
 
-export const localModelClient: LocalModelTransport = new AutomaticLocalModelClient();
+export const nativeModelClient = new NativeModelClient();
+export const localModelClient: LocalModelTransport = new AutomaticLocalModelClient(nativeModelClient);

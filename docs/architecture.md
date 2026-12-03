@@ -15,12 +15,12 @@ The browser extension is the first enforcement layer because it can intervene be
 3. For a supported attachment, the extension extracts text locally. If the user chooses anonymization, it creates a new scrubbed file locally and substitutes that copy before the page receives the file-selection event.
 4. The shared policy engine combines finding categories with destination identity and the administrator's `can_ignore` or `must_adjust` flag policy.
 5. The action is allowed, anonymized, generalized, confirmed, or blocked. A hard block is never overridable.
-6. Generalization is optional and uses an OpenAI-compatible model server bound to `127.0.0.1:8080`. The recommended model is `Qwen/Qwen3-4B`; the extension discovers the loaded model ID so a fine-tuned replacement can be served without changing the extension. There is no remote-model fallback. The generated text passes through the deterministic privacy engine before insertion.
+6. Generalize starts the registered local MLX helper on demand through Native Messaging. The extension menu can load the same model ahead of time. The background worker sends the source to the local model and checks the generated rewrite before insertion. The loopback server is available for development.
 7. The background worker stores a metadata-only event. Production deployments can forward the same schema to an encrypted collector.
 
 The policy engine has no browser dependency. Native agents and server-side gateways can use the same `Finding`, `Rule`, and `Evaluation` model. The separate de-identification engine converts matter text into semantic placeholders, evaluates residual linkage risk, and keeps reversal material inside the trusted local boundary. See [Legal-matter de-identification](deidentification.md).
 
-The prototype keeps recognition in the extension's isolated execution boundary and makes no application-server request. Cross-origin loopback requests are made by the extension background worker, not by the content script. A hardened deployment should package and authenticate the local server as a signed native companion, pin the model digest, and reject non-loopback binding. Privacy releases are gated by the synthetic and controlled-corpus re-identification benchmark, not only detector unit tests.
+The prototype keeps recognition in the extension's isolated execution boundary. The background worker handles Native Messaging and any development loopback requests. A distributed build should package the helper as a signed native companion and pin the model digest. Privacy releases are gated by the synthetic and controlled-corpus re-identification benchmark.
 
 ## Why deterministic rules first
 
@@ -28,7 +28,16 @@ Legal confidentiality decisions need predictable behavior, offline operation, an
 
 ## Document boundary
 
-The browser bundle currently handles plain text, `.docx`, `.xlsx`, and text-bearing PDF files up to 20 MB. Word and Excel packages are unzipped and rewritten in memory. PDF text is extracted locally and a text-only sanitized PDF is generated. Legacy Office formats, encrypted files, image-only PDFs, embedded objects, and layout-perfect redaction require a later native helper and local OCR pipeline.
+The browser bundle currently handles plain text, `.docx`, `.xlsx`, and text-bearing PDF files up to 20 MB. Word and Excel packages are unzipped and rewritten in memory. The attachment flow extracts PDF text locally and generates a text-only sanitized copy. Preserving the original layout requires page-level redaction, and image-only pages require OCR for automatic detection.
+
+### Playground PDF substitution for the 10-K demo
+
+1. Upload a searchable PDF in Playground and enter the task. For example, `Verify "Net earnings"` matches numeric rows with that label and protects relevant periods and units. Compare the highlights against the task and drag a protected region for a figure the text search misses.
+2. The on-device Qwen helper groups company and brand aliases from filing excerpts. The editor also scans every page for trademark marks, street and postal addresses, and full dates tied to identifiable events. Fiscal reporting dates remain available for reviewing financial results. Companies and brands receive separate numbered placeholders. The editor applies the selected mappings across every page, with longer aliases taking precedence. Draw a region with the same placeholder for an image such as a logo.
+3. Download the reviewed file. The browser clears the source pixels for each occurrence and writes a visible, searchable placeholder in the available space. It creates a fresh PDF with the same page sizes, rasterized at 180 dpi, and restores searchable retained words. Source metadata, annotations, links, and attachments are excluded.
+4. Before download, the exporter reopens the file to verify that selected originals are absent from searchable text, their placeholders are present, and protected words retain their original page positions. The demo can show the issuer and an acquisition target replaced with different placeholders, then compare a financial row against the source.
+
+This workflow supports upright, text-bearing PDFs up to 20 MB and 300 pages. It requires review of identifier variants and graphical content. Exact financial figures and distinctive narrative can still link an export to its public filing. [SEC guide to EDGAR and 10-K filings](https://www.sec.gov/search-filings/edgar-search-assistance/using-edgar-research-investments)
 
 ## Destination identity
 
