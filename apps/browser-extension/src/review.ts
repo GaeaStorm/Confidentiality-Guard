@@ -69,48 +69,111 @@ export function renderReasons(element: HTMLElement, evaluation: GuardEvaluation)
   }));
 }
 
-export function renderRevision(element: HTMLElement, original: string, revision: string, evaluation?: GuardEvaluation) {
-  element.replaceChildren();
-  // A deterministic replacement is one highlight, including any punctuation.
-  const tokens = evaluation?.protection.scrub.report.transformations.map(item => item.placeholder);
+// A location candidate can be a whole phrase, not one finding per city.
+// Count only a complete list attached to an already flagged interview count.
+function interviewLocations(source: string): number {
+  const context = source.match(/\b\d{1,4}\s+interviews?\s+(?:in|at|near)\s+([^.;:!?\n]{1,220})/i)?.[1];
+  if (!context) return 0;
+  const place = String.raw`\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+){0,3}`;
+  const list = context.match(new RegExp(`^(?:${place},\\s+){0,10}${place},?\\s+and\\s+${place}(?=\\s|[,.]|$)`, "u"));
+  return list ? new Set(list[0].split(/,\s*(?:and\s+)?|\s+and\s+/)).size : 0;
+}
+
+// The source only qualifies existing evidence for this review. No source
+// snippets, exact interview totals or matched names go into the returned rows.
+export function riskBreakdown(evaluation: GuardEvaluation, source: string): { label: string; detail: string }[] {
+  const { narrative, scrub } = evaluation.protection;
+  const signals = new Map(narrative.signals.map(signal => [signal.kind, signal]));
+  const rows: { label: string; detail: string }[] = [];
+  const interviews = signals.has("exact_structural_detail") && /\b\d{1,4}\s+interviews?\b/i.test(source);
+  const jurisdictions = signals.get("jurisdiction_constellation");
+  if (jurisdictions) {
+    rows.push({ label: `${jurisdictions.count} jurisdictions`, detail: "This combination of jurisdictions can narrow the search to a particular matter." });
+  } else if (interviews && signals.has("composite_fingerprint") && scrub.recognition.reviewCandidatesByKind.location) {
+    const count = interviewLocations(source);
+    if (count > 1) rows.push({ label: `${count} named locations`, detail: "Together, the locations could point to one investigation." });
+  }
+  if (signals.has("exact_structural_detail")) {
+    rows.push(interviews
+      ? { label: "Exact interview count", detail: "Someone familiar with the matter could recognize the total." }
+      : { label: "Exact count", detail: "A precise count can be matched to a report or filing." });
+  }
+  if (signals.has("specialized_legal_issue")) {
+    rows.push(/\bwhistleblow(?:er|ing)\b/i.test(source)
+      ? { label: "Whistleblower context", detail: "The issue combined with other facts could identify the case." }
+      : { label: "Specific legal issue", detail: "The issue may distinguish this matter from similar cases." });
+  }
+  if (signals.has("document_reference")) {
+    rows.push({ label: "Document reference", detail: "The requested document adds a clue about the source." });
+  }
+  if (signals.has("semantic_source_similarity")) {
+    rows.push({ label: "Similar subject matter", detail: "The prompt resembles a document indexed on this device." });
+  }
+  return rows;
+}
+
+type RevisionPart = { text: string; changed: boolean };
+
+export function revisionParts(original: string, revision: string, evaluation?: GuardEvaluation): RevisionPart[] {
+  if (original === revision) return revision ? [{ text: revision, changed: false }] : [];
+  const parts: RevisionPart[] = [];
+  let cursor = 0;
+  const highlight = (start: number, end: number) => {
+    if (start > cursor) parts.push({ text: revision.slice(cursor, start), changed: false });
+    parts.push({ text: revision.slice(start, end), changed: true });
+    cursor = end;
+  };
+
+  // Each deterministic replacement stays independently editable, including
+  // its punctuation. A model rewrite needs a fresh word comparison instead.
+  const tokens = evaluation?.protection.sanitizedText === revision
+    ? evaluation.protection.scrub.report.transformations.map(item => item.placeholder).filter(Boolean)
+    : undefined;
   if (tokens?.length && tokens.length <= 150) {
     const escaped = tokens.sort((a, b) => b.length - a.length).map(token => token.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&"));
-    const pattern = new RegExp(`(${escaped.join("|")})`, "gu");
-    const fragment = document.createDocumentFragment();
-    revision.split(pattern).forEach((part, index) => {
-      const node = index % 2 ? document.createElement("mark") : document.createTextNode("");
-      node.textContent = part;
-      fragment.append(node);
-    });
-    element.append(fragment);
-    return;
+    for (const match of revision.matchAll(new RegExp(escaped.join("|"), "gu"))) {
+      highlight(match.index, match.index + match[0].length);
+    }
+  } else {
+    // Preserve the common suffix even when many source words were removed.
+    // Bound lookahead elsewhere to keep long draft comparisons linear.
+    const word = /<[^<>\n]{1,50}>|[\p{L}\p{M}\p{N}_]+|[^\s]/gu;
+    const before = original.match(word) ?? [];
+    const after = revision.match(word) ?? [];
+    while (before.length && after.length && before.at(-1) === after.at(-1)) {
+      before.pop();
+      after.pop();
+    }
+    let i = 0;
+    let position = 0;
+    let start: number | undefined;
+    let end = 0;
+    for (const token of after) {
+      const offset = revision.indexOf(token, position);
+      position = offset + token.length;
+      let match = i;
+      while (match < before.length && match < i + 12 && before[match] !== token) match++;
+      if (match < i + 12 && before[match] === token) {
+        if (start !== undefined) highlight(start, end);
+        start = undefined;
+        i = match + 1;
+      } else {
+        start ??= offset;
+        end = position;
+      }
+    }
+    if (start !== undefined) highlight(start, end);
   }
-  // A local rewrite can also change ordinary words. Use bounded lookahead to
-  // avoid quadratic comparisons on long legal drafts.
-  const words = (value: string) => value.match(/\s+|<[^<>\n]{1,50}>|[\p{L}\p{N}_]+|[^\s]/gu) ?? [];
-  const before = words(original);
-  const after = words(revision);
+  if (cursor < revision.length) parts.push({ text: revision.slice(cursor), changed: false });
+  return parts;
+}
+
+export function renderRevision(element: HTMLElement, original: string, revision: string, evaluation?: GuardEvaluation) {
   const fragment = document.createDocumentFragment();
-  let i = 0;
-  let buffer = "";
-  let highlighted = false;
-  const flush = () => {
-    if (!buffer) return;
-    const node = highlighted ? document.createElement("mark") : document.createTextNode("");
-    node.textContent = buffer;
+  for (const { changed, text } of revisionParts(original, revision, evaluation)) {
+    const node = changed ? document.createElement("mark") : document.createTextNode("");
+    node.textContent = text;
     fragment.append(node);
-    buffer = "";
-  };
-  for (const word of after) {
-    let match = i;
-    while (match < before.length && match < i + 12 && before[match] !== word) match++;
-    const found = match < i + 12 && before[match] === word;
-    const changed: boolean = /^\s+$/.test(word) ? highlighted : !found;
-    if (changed !== highlighted) flush();
-    highlighted = changed;
-    buffer += word;
-    if (found) i = match + 1;
   }
-  flush();
-  element.append(fragment);
+  element.replaceChildren(fragment);
 }
