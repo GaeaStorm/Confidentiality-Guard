@@ -10,4 +10,4 @@ do
   fi
 done
 
-echo "Removed the Confidentiality Guard native model registration."
+echo "Removed the LocalVeil native model registration."

@@ -1,6 +1,12 @@
-# Confidentiality Guard
+# LocalVeil
 
-An early, local-first DLP guard for text and files submitted to ChatGPT, Clio, and Harvey in Chromium-based browsers on macOS and Windows.
+LocalVeil checks legal drafts and supported attachments on your device. Review a proposed change over the ChatGPT or Claude composer, apply it to the draft, then decide when to send. The extension also covers Clio and Harvey.
+
+![LocalVeil reviewing a synthetic ChatGPT draft](docs/ui-warning.png)
+
+[Claude review](docs/ui-claude.png) · [Minimized review](docs/ui-mini.png) · [Silver glass](docs/ui-silver.png) · [Toolbar popup](docs/ui-popup.png)
+
+These screenshots show the unpacked extension running over simulated chat pages. The sample conversations use fictional details.
 
 ## What works in this MVP
 
@@ -32,21 +38,31 @@ Load `apps/browser-extension/dist` as an unpacked extension.
 1. Open `chrome://extensions` or `edge://extensions`.
 2. Enable Developer mode.
 3. Choose **Load unpacked** and select the `dist` directory.
-4. Pin the extension and select **Open workspace**. The optional quick tour is also available from the information button.
+4. If upgrading, reload the extension. Allow access to `https://claude.ai/*` when prompted and refresh any open chat tabs. Pin LocalVeil and select **Open workspace**. The optional quick tour is also available from the information button.
 5. Under **Prompt review**, choose a simulated destination and try **Names & IDs**, **Four-city investigation**, **Credential** and **Public filing**. Use synthetic material only. The workspace does not submit drafts to the simulated sites.
 6. Under **PDF review**, open a searchable PDF, identify figures to keep, inspect the proposed changes and confirm before exporting. Check images and logos manually. Every page needs searchable text and must be upright. Limits are 20 MB and 300 pages. An anonymized PDF attached directly through a site becomes a text-only copy.
 
-![Prompt review with synthetic identifiers](docs/ui-preview.png)
+[Prompt workspace](docs/ui-preview.png) · [Dark theme](docs/ui-dark.png) · [PDF review](docs/ui-pdf.png)
 
-[Dark theme](docs/ui-dark.png) · [PDF review](docs/ui-pdf.png) · [Warning on a synthetic page](docs/ui-warning.png) · [Toolbar popup](docs/ui-popup.png)
+### Try the chat demo
+
+1. Open `chatgpt.com` or `claude.ai` in a test profile. Check that the toolbar says **LocalVeil active** and names the expected site. Leave Personal mode off.
+2. Paste this fictional draft into the composer. Standard identifier checks work without a model.
+
+   > Witness Jordan Rivera can be reached at (212) 555-0198. Draft a follow-up about the seven-day deadline.
+
+3. Check the highlighted name and number. Use the minus button to minimize the review, read the deadline and reopen the pill.
+4. Select **Apply changes**. The draft should keep the deadline. End the demo here, before sending anything.
+
+With focus inside the review, **⌘ Return** on Mac or **Ctrl Enter** on Windows activates the primary action. For narrative warnings this first creates a preview. The shortcut never chooses the one-time exception. **Esc** closes an open disclosure or dismisses the review. **Settings → Appearance → Light** changes the graphite overlay to silver. **Reduce transparency** makes it opaque.
 
 ### Reviewing a draft
 
-On covered sites, paste a synthetic prompt or attempt to send one. The site can read text entered in its editor, including a paste before Guard reviews it. Only the workspace checks while you type.
+On covered sites, paste a synthetic prompt or attempt to send one. The site can read text entered in its editor, including a paste before LocalVeil reviews it. Only the workspace checks while you type.
 
 - A clear check leaves the composer uninterrupted. This does not guarantee confidentiality.
-- For identifiers, inspect the highlighted replacements and select **Apply changes**. For a matter warning, **Generalize details** creates a local proposal. Check facts, deadlines and legal meaning first.
-- Applying a revision updates the draft. Send with the site's own controls when ready. Guard evaluates the revised text on that attempt. Drag the heading, collapse the panel or press Escape to return to the original editor.
+- For identifiers, inspect the highlighted replacements and select **Apply changes**. For a matter warning, **Generalize** creates a local proposal. Check facts, deadlines and legal meaning first.
+- Applying a revision updates the draft. Send with the site's own controls when ready. LocalVeil evaluates the revised text on that attempt. Drag the heading, collapse the panel or press Escape to return to the original editor.
 - If permitted, **More options → Send original once** resumes the interrupted send immediately. Personal mode in the popup pauses eligible warnings on the current ChatGPT tab until reload or manual reset. Hard blocks always apply.
 - **Settings → Protection** controls exceptions. Appearance is saved separately. Activity shows which checks raised a concern.
 
@@ -75,7 +91,7 @@ The extension discovers the model ID from the server and never falls back to a c
 
 When using the MLX model and fine-tuned adapter included in this workspace, run `pnpm model:serve` instead of the generic `llama-server` command. Keep it running while the extension is active, then reload the unpacked extension after rebuilding it.
 
-The default policy blocks credentials on covered sites, restricts regulated identifiers in ChatGPT and warns about high-risk content in Clio and Harvey. Replaceable identifiers can trigger a proposed revision. This is not a judgment that one service is categorically safe or unsafe; production policy must reflect the exact contract, tenant, workspace, matter, ethical wall, and client instruction.
+The default policy blocks credentials on covered sites, restricts regulated identifiers on ChatGPT and Claude, and warns about high-risk content in Clio and Harvey. A removable identifier can trigger a proposed revision. Existing custom and organization-managed policies keep their own rules. Review them for the `claude` service before rollout. Production policy must reflect the exact contract, tenant, workspace, matter, ethical wall and client instruction.
 
 ## Repository layout
 
