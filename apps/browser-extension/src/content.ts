@@ -17,6 +17,17 @@ const loadPolicy = () => policyPromise ??= send({ type: "GET_POLICY" }).then(res
   return response.policy;
 }).catch(error => { policyPromise = undefined; throw error; });
 
+// Both chat sites can switch conversations without reloading the tab.
+let conversation = location.pathname;
+function onConversationChange() {
+  if (conversation === location.pathname) return;
+  conversation = location.pathname;
+  generation++;
+  dismissReview();
+}
+(window as Window & { navigation?: EventTarget }).navigation?.addEventListener("currententrychange", onConversationChange);
+window.addEventListener("popstate", onConversationChange);
+
 let personal = false;
 let removeReminder: (() => void) | undefined;
 function setPersonal(enabled: boolean) {
@@ -63,12 +74,64 @@ const readEditable = (target: EventTarget | null): string => {
   return "";
 };
 
+const isChatSite = ["chatgpt", "claude"].includes(destination().service);
+const richSelector = '[contenteditable="true" i],[contenteditable=""],[contenteditable="plaintext-only" i]';
+const chatInput = '#prompt-textarea,[data-testid="chat-input"],[data-testid="prompt-textarea"],.ProseMirror';
+const inSearch = (el: HTMLElement) => isChatSite && !el.closest(chatInput)
+  && !!el.closest('input[type="search"],[role="searchbox"],[role="search"],search');
+const buttonSelector = 'button,[role="button"]';
+
 const findEditable = (target: EventTarget | null): Editable | null => {
   if (target instanceof HTMLInputElement && !["text", "search", "url", "email", "tel"].includes(target.type)) return null;
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target;
   if (!(target instanceof Element)) return null;
-  return target.closest<HTMLElement>("[contenteditable='true']");
+  return target.closest<HTMLElement>(richSelector);
 };
+
+function isSendControl(button: HTMLElement) {
+  if (button.matches(':disabled,[aria-disabled="true"]')) return false;
+  const labels = [button.getAttribute("aria-label"), button.title, button.textContent];
+  if (!isChatSite) return /\b(send|submit|ask)\b/i.test(labels.join(" "));
+  if (button.matches('[data-testid="send-button"],[data-testid="send-message-button"]')) return true;
+  // Keep share menus and “Send feedback” out of the conversation flow.
+  const label = labels.find(value => value?.trim());
+  return /^(send|submit|ask)( (prompt|message|chat|claude|chatgpt))?(\s*\(.*\))?$/i.test(label?.trim() ?? "");
+}
+
+function visible(control: HTMLElement) {
+  return control.getClientRects().length > 0 && !control.closest('[hidden],[aria-hidden="true"],[inert]')
+    && getComputedStyle(control).visibility === "visible";
+}
+
+function editorIn(scope: HTMLElement) {
+  const editors = Array.from(scope.querySelectorAll<Editable>(`textarea,input[type="text"],${richSelector}`));
+  if (!isChatSite) return editors.reverse().find(el => readEditable(el).trim());
+  // A hidden textarea can mirror an old value while the visible editor changes.
+  const usable = editors.filter(el => !inSearch(el) && !el.matches(":disabled,[readonly]") && visible(el));
+  return usable.find(el => el.closest(chatInput)) ?? usable.find(el => el.isContentEditable)
+    ?? usable.find(el => el instanceof HTMLTextAreaElement) ?? usable[0];
+}
+
+// Chat composers can keep their editor and toolbar in separate sibling trees.
+// Stop at the nearest common container and never search the whole document.
+function nearby<T>(origin: HTMLElement, find: (scope: HTMLElement) => T | undefined) {
+  const form = origin.closest("form");
+  if (form) return find(form);
+  for (let scope = origin.parentElement; scope && scope !== document.body; scope = scope.parentElement) {
+    const match = find(scope);
+    if (match) return match;
+    if (!isChatSite || scope.matches('main,nav,aside,[role="dialog"]')) break;
+  }
+}
+
+function sendFor(editable: Editable) {
+  return nearby(editable, scope => Array.from(scope.querySelectorAll<HTMLElement>(buttonSelector)).find(button => {
+    if (!isChatSite) return button.matches("button[type='submit']") || isSendControl(button);
+    // A search box and composer may share an ancestor. Only use a control
+    // whose own nearest composer is the editor that received Enter.
+    return isSendControl(button) && visible(button) && nearby(button, editorIn) === editable;
+  }));
+}
 
 const createFocusRestorer = (editable: Editable): (() => void) => {
   if (editable instanceof HTMLInputElement && editable.type === "file") {
@@ -147,7 +210,7 @@ async function evaluate(text: string, source: ScanSource) {
 }
 
 let closeError: (() => void) | undefined;
-function reportError(message = "Guard couldn’t check this draft. Reload the page and try again.") {
+function reportError(message = "LocalVeil couldn’t check this draft. Reload the page and try again.") {
   closeError?.();
   closeError = notice(message);
 }
@@ -155,15 +218,14 @@ function reportError(message = "Guard couldn’t check this draft. Reload the pa
 // A replay is limited to the synchronous native click/submit chain, never a
 // saved prompt or the next user gesture. Enter, click and submit share one path.
 let replay: { button: HTMLElement | null; form: HTMLFormElement | null } | undefined;
-const sendSelector = "button[aria-label*='Send' i],button[title*='Send' i],button[type='submit'],[role='button'][aria-label*='Send' i]";
 function resumeSend(editable: Editable, button?: HTMLElement) {
   const form = editable.closest("form");
-  const candidate = button ?? (form ? null : editable.parentElement?.querySelector<HTMLElement>(sendSelector) ?? null);
+  const candidate = button ?? (form ? null : sendFor(editable) ?? null);
   replay = { button: candidate, form };
   try {
     if (candidate?.isConnected) candidate.click();
     else if (form) form.requestSubmit();
-    else reportError("Guard couldn’t find the send control. Click the site’s Send button.");
+    else reportError("LocalVeil couldn’t find the send control. Click the site’s Send button.");
   } finally {
     replay = undefined;
   }
@@ -183,7 +245,9 @@ async function reviewDraft(editable: Editable, source: Exclude<ScanSource, "file
       if (source !== "paste") resumeSend(editable, button);
       return;
     }
-    const result = await showReview(evaluation, original, editable, source === "paste" ? "paste" : "send", createFocusRestorer(editable));
+    const control = button ?? (isChatSite && !editable.closest("form") ? sendFor(editable) : undefined);
+    const result = await showReview(evaluation, original, editable, source === "paste" ? "paste" : "send",
+      createFocusRestorer(editable), control);
     if (!current()) return;
     if (result.action === "apply") replaceEditable(editable, result.replacement);
     if (source !== "paste" && result.action === "override" && evaluation.canOverride) resumeSend(editable, button);
@@ -201,7 +265,7 @@ function intercept(event: Event, editable: Editable | undefined | null, source: 
 
 document.addEventListener("paste", event => {
   const editable = findEditable(event.target);
-  if (!editable || !event.clipboardData?.getData("text/plain")) return;
+  if (!editable || inSearch(editable) || !event.clipboardData?.getData("text/plain")) return;
   // Let the site's rich editor finish the paste before reading the draft.
   const version = generation;
   setTimeout(() => {
@@ -209,26 +273,24 @@ document.addEventListener("paste", event => {
   }, 0);
 }, true);
 
-const filled = (scope: ParentNode) => Array.from(scope.querySelectorAll<Editable>(
-  "textarea,input[type='text'],[contenteditable='true']",
-)).reverse().find(candidate => readEditable(candidate).trim());
-
 document.addEventListener("submit", event => {
   if (!(event.target instanceof HTMLFormElement) || replay?.form === event.target) return;
-  intercept(event, filled(event.target), "submit");
+  intercept(event, editorIn(event.target), "submit");
 }, true);
 
 document.addEventListener("click", event => {
-  const button = event.target instanceof Element ? event.target.closest<HTMLElement>("button,[role='button']") : null;
-  if (!button || replay?.button === button) return;
-  const label = [button.getAttribute("aria-label"), button.title, button.textContent].join(" ");
-  if (!/\b(send|submit|ask)\b/i.test(label)) return;
-  intercept(event, filled(button.closest("form") ?? button.parentElement ?? document), "submit", button);
+  const button = event.target instanceof Element ? event.target.closest<HTMLElement>(buttonSelector) : null;
+  if (!button || replay?.button === button || !isSendControl(button)) return;
+  intercept(event, nearby(button, editorIn), "submit", button);
 }, true);
 
 document.addEventListener("keydown", event => {
   if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-  intercept(event, findEditable(event.target), "keyboard");
+  const editable = findEditable(event.target);
+  if (!editable || inSearch(editable)) return;
+  const button = isChatSite ? sendFor(editable) : undefined;
+  if (isChatSite && !button && !editable.closest(chatInput) && !editable.closest("form")) return;
+  intercept(event, editable, "keyboard", button);
 }, true);
 
 let replayFile: HTMLInputElement | undefined;

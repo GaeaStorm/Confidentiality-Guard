@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Confidentiality Guard",
-  "version": "0.1.0",
-  "description": "Warns before confidential data is submitted to covered AI and legal tools.",
+  "name": "LocalVeil",
+  "version": "0.2.0",
+  "description": "Review identifying details on your device before sharing drafts and files with ChatGPT, Claude, Clio or Harvey.",
   "permissions": [
     "storage",
     "nativeMessaging"
@@ -12,6 +12,7 @@
     "http://localhost:8080/*",
     "https://chatgpt.com/*",
     "https://*.chatgpt.com/*",
+    "https://claude.ai/*",
     "https://*.clio.com/*",
     "https://*.harvey.ai/*"
   ],
@@ -26,6 +27,7 @@
       "matches": [
         "https://chatgpt.com/*",
         "https://*.chatgpt.com/*",
+        "https://claude.ai/*",
         "https://*.clio.com/*",
         "https://*.harvey.ai/*"
       ]
@@ -36,6 +38,7 @@
       "matches": [
         "https://chatgpt.com/*",
         "https://*.chatgpt.com/*",
+        "https://claude.ai/*",
         "https://*.clio.com/*",
         "https://*.harvey.ai/*"
       ],
@@ -47,7 +50,7 @@
     }
   ],
   "action": {
-    "default_title": "Confidentiality Guard",
+    "default_title": "LocalVeil",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "shield-16.png",

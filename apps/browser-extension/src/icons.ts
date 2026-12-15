@@ -1,5 +1,8 @@
 // Only static paths are inserted as SVG. Findings and drafts use text nodes.
 const paths = {
+  veil: "M2 4h4l6 11 6-11h4l-8.2 15a2 2 0 0 1-3.6 0ZM8.5 4h7L12 10.5Z",
+  more: "M5 12h.1M12 12h.1M19 12h.1",
+  expand: "m6 15 6-6 6 6",
   shield: "M12 2 21 5v6q0 7-9 11-9-4-9-11V5Z M8 9h8M8 13h5",
   lock: "M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm2 0V7a4 4 0 1 1 8 0v3m-4 4v3",
   settings: "M10 2h4l.7 2.5 2.1 1.2 2.5-.6 2 3.5-1.8 1.9v3l1.8 1.9-2 3.5-2.5-.6-2.1 1.2L14 22h-4l-.7-2.5-2.1-1.2-2.5.6-2-3.5 1.8-1.9v-3L2.7 8.6l2-3.5 2.5.6 2.1-1.2ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
@@ -22,7 +25,6 @@ const paths = {
   copy: "M9 8h12v13H9zM15 5V3H3v13h3",
   undo: "M9 5 3 11l6 6M4 11h10a7 7 0 0 1 7 7",
   redo: "m15 5 6 6-6 6M20 11H10a7 7 0 0 0-7 7",
-  sparkle: "M10 3q1 9 9 10-8 1-9 9-1-8-8-9 7-1 8-10ZM19 2v6m-3-3h6",
   upload: "M4 15v5h16v-5m-8 0V3M6 9l6-6 6 6",
   download: "M4 16v5h16v-5m-8-13v12M6 9l6 6 6-6",
   palette: "M12 2a10 10 0 1 0 0 20c4 0 0-6 4-6h2c7 0 4-14-6-14ZM7 10v.3m4-4v.3m5 1v.3",
@@ -31,7 +33,7 @@ const paths = {
 };
 
 export const icon = (name: keyof typeof paths): string =>
-  `<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === "grip" ? 3.5 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+  `<svg aria-hidden="true" class="icon ${name}" viewBox="0 0 24 24" fill="${name === "veil" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${name === "veil" ? 0 : name === "more" || name === "grip" ? 3.5 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 
 export const mountIcons = (root: ParentNode = document): void => {
   root.querySelectorAll<HTMLElement>("[data-icon]").forEach(element => {

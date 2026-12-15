@@ -1,9 +1,10 @@
 import { guardReasons, type GuardEvaluation } from "./guard";
 
-export const services: Record<string, string> = { chatgpt: "ChatGPT", clio: "Clio", harvey: "Harvey" };
+export const services: Record<string, string> = { chatgpt: "ChatGPT", claude: "Claude", clio: "Clio", harvey: "Harvey" };
 
 export function serviceFromHost(host: string): string {
   if (host === "chatgpt.com" || host.endsWith(".chatgpt.com")) return "chatgpt";
+  if (host === "claude.ai") return "claude";
   if (host === "clio.com" || host.endsWith(".clio.com")) return "clio";
   if (host === "harvey.ai" || host.endsWith(".harvey.ai")) return "harvey";
   return "unknown";
@@ -47,7 +48,7 @@ export function describeReview({ decision, protection, policy }: GuardEvaluation
         .map(label => (/^[aeiou]/i.test(label) ? "an " : "a ") + label));
       const reason = categories.size > 3
         ? `Review replacements for ${categories.size} kinds of identifying details.`
-        : `Guard found ${labels}. Check the replacements before sharing.`;
+        : `LocalVeil found ${labels}. Check the replacements before sharing.`;
       return { title: "Identifying details found", reason, count, changes };
     }
     case "allow":

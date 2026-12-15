@@ -28,7 +28,7 @@
 #pdf-canvas { display: block; width: 100%; height: auto; }
 #pdf-marks { position: absolute; inset: 0; pointer-events: none; }
 .pdf-box { position: absolute; }
-.is-protected, .kept::before { border: 1px solid #116b60; background: repeating-linear-gradient(135deg,#35b79a38 0 3px,#35b79a12 3px 6px); }
+.is-protected, .kept::before { border: 1px dashed #116b60; background: #35b79a27; }
 .is-redacted { border: 2px dashed #633ea3; background: #7549dd40; }
 .is-substituted, .replaced::before { border: 1px solid #8152ba; background: #f0e5ff; }
 .is-substituted { display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: #3d185a; font-size: 10px; line-height: 1; }

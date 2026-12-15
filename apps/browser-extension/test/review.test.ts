@@ -23,6 +23,9 @@ describe("review language", () => {
     expect(JSON.stringify(describeReview(evaluation))).not.toMatch(/Warsaw|Vienna|23/);
   });
   it("recognizes only covered hostnames and their subdomains", () => {
+    expect(serviceFromHost("claude.ai")).toBe("claude");
+    expect(serviceFromHost("claude.ai.example.org")).toBe("unknown");
+    expect(serviceFromHost("app.claude.ai")).toBe("unknown");
     expect(serviceFromHost("chatgpt.com")).toBe("chatgpt");
     expect(serviceFromHost("app.clio.com")).toBe("clio");
     expect(serviceFromHost("app.harvey.ai")).toBe("harvey");

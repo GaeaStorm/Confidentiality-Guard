@@ -115,7 +115,7 @@ async function closed() {
 async function refreshPopup() {
   await site.bringToFront();
   await popup.reload();
-  await waitText(popup, "#state", "Guard active");
+  await waitText(popup, "#state", "LocalVeil active");
 }
 
 test("paste, collapse, drag, focus restoration and review before sending", async () => {
@@ -137,7 +137,7 @@ test("paste, collapse, drag, focus restoration and review before sending", async
   assert.ok((await site.locator(panel).boundingBox()).x < 230);
   await overlayButton("Collapse review");
   await site.locator(panel + "[data-mini]").waitFor();
-  await overlayButton("Show Guard review");
+  await overlayButton("Show LocalVeil review");
   await site.keyboard.press("Escape");
   await closed();
   assert.equal(await draft().evaluate(el => el.selectionStart), 8);
@@ -159,11 +159,15 @@ test("form submit, hard blocks, generalization preview and stale responses", asy
   assert.equal(await overlayButton("More options", false), false);
   await site.keyboard.press("Escape");
   await review(narrative, "Enter");
+  await worker.evaluate(() => { globalThis.model = "slow"; });
   await overlayButton("Generalize details");
+  await overlayButton("More options");
+  assert.equal(await overlayButton("Send original once", false), true);
   const deadline = Date.now() + 4000;
   while (!(await overlayButton("Apply changes", false)) && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
+  assert.equal(await overlayButton("Send original once", false), false);
   assert.equal(await draft().inputValue(), narrative);
   await overlayButton("Apply changes");
   await closed();
@@ -247,10 +251,13 @@ test("prompt views, local model errors, undo and settings", async () => {
   await waitText(lab, "#title", "Identifying details");
   assert.deepEqual(await lab.locator("mark").allTextContents(), ["<name1>", "(000) 000-0001", "000-00-0001"]);
   await shot(lab, "workspace");
+  await lab.selectOption("#destination", "claude");
+  await waitText(lab, "#title", "Identifying details");
   await lab.click("#apply");
   await waitText(lab, "#title", "No issues detected");
   await lab.click("#undo");
   await waitText(lab, "#title", "Identifying details");
+  await lab.selectOption("#destination", "chatgpt");
   await lab.click("[data-sample=secret]");
   await waitText(lab, "#title", "Sending blocked");
   await lab.click("[data-sample=cities]");
@@ -411,3 +418,166 @@ test("rich composer, keyboard-only apply and fresh evaluation of edited text", a
   await site.waitForFunction(() => window.sent.length === 1);
   assert.deepEqual(await sent(), ["Summarize this public filing."]);
 });
+
+// Simulated destination pages. Keep the editor, hidden mirror and toolbar in
+// separate branches of the DOM, as they are in rich web composers.
+for (const service of ["Claude", "ChatGPT"]) {
+  test(`${service} · nested composer, local review and explicit submit`, async () => {
+    const claude = service === "Claude";
+    const scheme = claude ? "light" : "dark";
+    const container = claude ? "section" : "form";
+    const url = claude ? "https://claude.ai/new" : "https://chatgpt.com/";
+    await site.setViewportSize({ width: 1160, height: 780 });
+    await site.emulateMedia({ colorScheme: scheme, forcedColors: "none" });
+    await options.selectOption("#theme", "system");
+    await site.goto(url);
+    await site.evaluate(({ container, claude, service }) => {
+      document.body.innerHTML = `
+        <style>
+          * { box-sizing: border-box }
+          body { margin: 0; font: 16px/1.55 system-ui; background: #faf9f5; color: #292823;
+            --surface:#fff; --bubble:#efeee8; --line:#dddcd7; --muted:#6a6864; --accent:#c86342 }
+          @media (prefers-color-scheme: dark) {
+            body { background:#212121; color:#f4f4f4; --bubble:#333; --line:#414141;
+              --surface:#303030; --muted:#aaa; --accent:#fafafa }
+          }
+          header, .tools { display:flex; gap:15px; align-items:center }
+          header { padding:18px 26px; font-size:18px; font-weight:600; letter-spacing:-.4px }
+          input { margin-left:auto; width:170px; border:1px solid var(--line); border-radius:24px;
+            padding:8px 14px; background:transparent; color:inherit; font:14px system-ui }
+          main, .composer { width: min(740px, 90vw); margin: 0 auto }
+          .question { margin:28px 0 30px auto; width:fit-content; background:var(--bubble); border-radius:22px; padding:10px 18px }
+          .answer { max-width: 620px; font: ${claude ? "19px/1.5 Georgia" : "16px/1.6 system-ui"} }
+          .composer { position:fixed; inset:auto 0 46px; border-radius:24px; background:var(--surface);
+            border:1px solid var(--line); box-shadow:0 5px 18px #0000000c; padding:17px 18px 12px }
+          .ProseMirror { padding:0 3px; min-height:68px; outline:0 }
+          button { cursor:pointer; margin:0; background:none; border:0; font:inherit; color:var(--muted) }
+          .submit { display:grid; place-items:center; width:34px; height:34px; color:${claude ? "white" : "#171717"};
+            background:var(--accent); border-radius:${claude ? "10px" : "50%"} }
+          .tools { justify-content:space-between; font-size:13px; color:var(--muted) }
+          .tools span { font-size:24px; line-height:1 }
+          footer { position:fixed; bottom:12px; width:100%; text-align:center; color:var(--muted); font-size:12px }
+        </style>
+        <header>${service}<input type="search" aria-label="Search chats" placeholder="Search chats"></header>
+        <main>
+          <div class="question">What should I include in a witness follow-up?</div>
+          <div class="answer">Keep it brief. Confirm the best contact number, explain the next step and include the response deadline.</div>
+          <${container} class="composer">
+            <div><div><div class="ProseMirror" contenteditable="true" role="textbox"
+              ${claude ? 'data-testid="chat-input"' : 'id="prompt-textarea"'}></div></div></div>
+            <textarea hidden>Outdated editor mirror</textarea>
+            <div class="tools">
+              <span>＋</span>
+              <div>
+                <button class="submit" ${claude ? 'type="button" aria-label="Send message"' : 'type="submit" data-testid="send-button" aria-label="Send prompt"'}>
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 17V3m-6 6 6-6 6 6"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </${container}>
+        </main>
+        <footer>Sample conversation · <button type="button">Send feedback</button></footer>`;
+      const submit = event => {
+        event.preventDefault();
+        window.sent.push(document.querySelector(".ProseMirror").innerText);
+      };
+      if (claude) document.querySelector(".submit").onclick = submit;
+      else document.querySelector("form").onsubmit = submit;
+      document.querySelector("footer button").onclick = () => { window.feedbackOpened = true; };
+    }, { container, claude, service });
+    await refreshPopup();
+    await waitText(popup, "#site", service);
+    assert.equal(await popup.isVisible("#pause"), !claude);
+
+    const rich = site.getByRole("textbox");
+    const send = site.locator(".submit");
+    const example = "Witness Jordan Rivera can be reached at (212) 555-0198. Draft a follow-up about the seven-day deadline.";
+    await rich.fill(example);
+    await site.getByRole("button", { name: "Send feedback" }).click();
+    assert.equal(await site.evaluate(() => window.feedbackOpened), true);
+    const search = site.getByRole("searchbox");
+    await search.fill(example);
+    await search.evaluate(el => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", el.value);
+      el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData }));
+    });
+    await search.press("Enter");
+    await search.clear();
+    assert.deepEqual(await sent(), []);
+    assert.equal(await site.locator(panel).count(), 0);
+
+    await rich.focus();
+    await rich.evaluate(el => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", el.innerText);
+      el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData }));
+    });
+    await site.locator(`${panel}[data-theme=${scheme}]`).waitFor();
+    const box = await site.locator(panel).boundingBox();
+    const composer = await site.locator(".composer").boundingBox();
+    assert.ok(box.y + box.height <= composer.y - 10, "Leave a gap above the entire composer");
+    await shot(site, claude ? "claude-light" : "chatgpt-dark");
+    if (!claude) {
+      await options.selectOption("#theme", "light");
+      await site.locator(panel + "[data-appearance=light]").waitFor();
+      await shot(site, "chatgpt-silver");
+      await options.check("#opaque");
+      await site.locator(panel + "[data-opaque]").waitFor();
+      await options.uncheck("#opaque");
+      await options.selectOption("#theme", "system");
+      await site.locator(panel + "[data-appearance=system]:not([data-opaque])").waitFor();
+    }
+    await overlayButton("Review details");
+    await site.keyboard.press("Escape");
+    await overlayButton("Collapse review");
+    await site.locator(panel + "[data-mini]").waitFor();
+    await shot(site, claude ? "claude-mini" : "chatgpt-mini");
+    await overlayButton("Show LocalVeil review");
+    await site.keyboard.press(claude ? "Meta+Enter" : "Control+Enter");
+    await closed();
+    assert.deepEqual(await sent(), []);
+    assert.doesNotMatch(await rich.innerText(), /Jordan|555-0198/);
+    assert.match(await rich.innerText(), /seven-day deadline/);
+    assert.equal(await site.locator("textarea").inputValue(), "Outdated editor mirror");
+
+    const clean = "Summarize the public filing.";
+    await rich.fill(clean);
+    await rich.press("Enter");
+    await site.waitForFunction(() => window.sent.length > 0);
+    assert.deepEqual(await sent(), [clean]);
+
+    await rich.fill(example);
+    await send.click();
+    await site.locator(panel).waitFor();
+    await overlayButton("More options");
+    await overlayButton("Send original once");
+    await closed();
+    await site.waitForFunction(() => window.sent.length > 1);
+    await send.click();
+    await site.locator(panel).waitFor();
+    await site.keyboard.press("Escape");
+    await closed();
+
+    await rich.fill(secret);
+    await send.click();
+    await site.locator(panel).waitFor();
+    assert.equal(await overlayButton("More options", false), false);
+    await site.keyboard.press("Escape");
+    await closed();
+    assert.deepEqual(await sent(), [clean, example]);
+
+    await rich.fill(example);
+    await send.click();
+    await site.locator(panel).waitFor();
+    await site.evaluate(() => history.pushState({}, "", "/chat/another-conversation"));
+    await closed();
+    await send.click();
+    await site.locator(panel).waitFor();
+    await rich.evaluate(el => el.remove());
+    await closed();
+    assert.deepEqual(await sent(), [clean, example]);
+  });
+}

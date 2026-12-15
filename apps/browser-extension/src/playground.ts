@@ -12,6 +12,7 @@ mountIcons();
 bindPlaygroundPdf();
 const hosts: Record<string, string> = {
   chatgpt: "chatgpt.com",
+  claude: "claude.ai",
   clio: "app.clio.com",
   harvey: "app.harvey.ai",
 };
@@ -59,7 +60,7 @@ function status(title: string, summary: string, tone: GuardEvaluation["decision"
 
 function empty(text: string) {
   preview.classList.add("empty");
-  preview.innerHTML = icon("sparkle");
+  preview.innerHTML = icon("file");
   preview.append(text);
 }
 
@@ -120,10 +121,10 @@ function schedule(delay = 180) {
   details.open = false;
   generalize.disabled = false;
   generalize.classList.add("primary");
-  generalize.innerHTML = icon("sparkle") + "Generalize details";
+  generalize.innerHTML = icon("prompt") + "Generalize details";
   if (!editor.value.trim()) {
     empty("Suggested changes will appear here.");
-    status("Ready to check", "Guard checks as you type in this workspace.");
+    status("Ready to check", "LocalVeil checks as you type in this workspace.");
     return;
   }
   empty("Checking your draft…");

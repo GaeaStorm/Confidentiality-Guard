@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Confidentiality Guard · Settings</title>
+  <title>LocalVeil · Settings</title>
   <link rel="icon" href="shield.svg">
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="workspace.css">
@@ -11,16 +11,16 @@
 </head>
 <body>
   <header class="between wrap">
-    <div class="brand"><img src="shield.svg" alt="">Confidentiality Guard</div>
+    <div class="brand"><img src="shield.svg" alt="">LocalVeil</div>
     <button id="workspace" class="compact">Open workspace <span data-icon="arrow"></span></button>
   </header>
   <main>
     <h1>Settings</h1>
     <section class="glass">
       <div class="between wrap"><h2 class="row"><span class="tile" data-icon="shield"></span>Protection</h2><p id="managed" role="status"></p></div>
-      <p>Guard checks pastes, send attempts and supported attachments on ChatGPT, Clio and Harvey.</p>
+      <p>LocalVeil checks pastes, send attempts and supported attachments on ChatGPT, Claude, Clio and Harvey.</p>
       <fieldset disabled id="handling">
-        <legend>When Guard flags a draft</legend>
+        <legend>When LocalVeil flags a draft</legend>
         <div class="choices">
           <label><input type="radio" name="handling" value="can_ignore"><span><strong>Allow a one-time exception</strong><small>Offer the option to send unchanged. Personal mode is available on ChatGPT.</small></span></label>
           <label><input type="radio" name="handling" value="must_adjust"><span><strong>Require changes</strong><small>Review and edit flagged drafts before sending. Personal mode is disabled.</small></span></label>
@@ -29,9 +29,9 @@
       <p class="caption">Hard blocks always apply. Save your policy to update these rules.</p>
       <details class="privacy-info">
         <summary>Privacy &amp; processing</summary>
-        <p>Guard evaluates rules in the browser. Generalization and PDF name grouping use a local helper. Generalization can also use a development server on this computer.</p>
+        <p>LocalVeil evaluates rules in the browser. Generalization and PDF name grouping use a local helper. Generalization can also use a development server on this computer.</p>
         <p>Activity history stores up to 250 events locally, with time, destination, action type, decision, categories and rule IDs. It excludes prompt text, matched values and filenames.</p>
-        <p>Sites can read what you enter in their editors. Sending a draft or attaching a file shares it with that site. Guard does not verify your account or workspace. Check your firm’s policy before sharing.</p>
+        <p>Sites can read what you enter in their editors. Sending a draft or attaching a file shares it with that site. LocalVeil does not verify your account or workspace. Check your firm’s policy before sharing.</p>
       </details>
     </section>
     <section class="glass">
@@ -44,7 +44,7 @@
       <button id="start-model" hidden>Start local model</button>
       <details>
         <summary>Troubleshooting</summary>
-        <p>Ask your IT administrator to install the local helper for this browser and extension ID. Reload Guard and reopen this page to check availability. A first launch can take a few minutes.</p>
+        <p>Ask your IT administrator to install the local helper for this browser and extension ID. Reload LocalVeil and reopen this page to check availability. A first launch can take a few minutes.</p>
       </details>
     </section>
     <section class="glass">
@@ -52,6 +52,7 @@
       <label class="between" for="theme">Theme
         <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </label>
+      <p class="caption">System uses graphite glass over chat pages. Choose Light for silver glass.</p>
       <label class="row"><input type="checkbox" id="opaque">Reduce transparency</label>
       <p class="caption" id="appearance" role="status">Appearance changes are saved immediately on this device.</p>
     </section>

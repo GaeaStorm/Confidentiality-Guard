@@ -1,10 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <defs>
-    <linearGradient id="sea" x1="8" y1="0" x2="35" y2="45" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#32b9a3"/><stop offset=".58" stop-color="#116b60"/><stop offset="1" stop-color="#06483f"/>
-    </linearGradient>
-  </defs>
-  <path d="M24 1 44 8v12c0 13-8 21-20 27C12 41 4 33 4 20V8Z" fill="url(#sea)"/>
-  <path d="M24 5 40 11v9c0 10-6 18-16 23Z" fill="#023f3d" opacity=".21"/>
-  <path d="M14 15h20v5H14zm0 9h14v5H14z" fill="white"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect x="1" y="1" width="46" height="46" rx="13" fill="#19191b" stroke="#fff" stroke-opacity=".6"/>
+  <path d="M9 12h6l9 17 9-17h6L26.8 35a3.2 3.2 0 0 1-5.6 0Z" fill="#fff"/>
+  <path d="M18.4 12h11.2L24 22.5Z" fill="#fff"/>
 </svg>
