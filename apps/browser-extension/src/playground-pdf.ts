@@ -54,6 +54,78 @@ export const bindPlaygroundPdf = (): void => {
   let draft: Box | undefined;
   const locations = new Map<string, Selection[]>();
 
+  const viewport = get<HTMLElement>("pdf-viewport");
+  const minus = get<HTMLButtonElement>("pdf-minus");
+  const plus = get<HTMLButtonElement>("pdf-plus");
+  const undo = get<HTMLButtonElement>("pdf-undo");
+  const redo = get<HTMLButtonElement>("pdf-redo");
+  const nextStep = get<HTMLElement>("pdf-next-step");
+  const steps = Array.from(card.querySelectorAll(".steps li"));
+  const step = (n: number) => steps.forEach((el, i) => {
+    if (i === n) el.setAttribute("aria-current", "step");
+    else el.removeAttribute("aria-current");
+  });
+  let zoom = 100;
+  const setZoom = (percent: number) => {
+    zoom = Math.max(50, Math.min(250, percent));
+    minus.disabled = zoom === 50;
+    plus.disabled = zoom === 250;
+    get<HTMLElement>("pdf-zoom").textContent = `${zoom}%`;
+    stage.style.width = `${zoom}%`;
+  };
+  minus.onclick = () => setZoom(zoom - 25);
+  plus.onclick = () => setZoom(zoom + 25);
+  get<HTMLButtonElement>("pdf-fit").onclick = () => setZoom(100);
+
+  const past: (typeof regions)[] = [];
+  const future: (typeof regions)[] = [];
+  function changeRegions(nextRegions: typeof regions) {
+    past.push(regions);
+    future.length = 0;
+    regions = nextRegions;
+    renderRegions();
+    changed();
+  }
+  function stepHistory(from: typeof past, to: typeof past) {
+    const restored = from.pop();
+    if (!restored) return;
+    to.push(regions);
+    regions = restored;
+    renderRegions();
+    changed();
+  }
+  undo.onclick = () => stepHistory(past, future);
+  redo.onclick = () => stepHistory(future, past);
+
+  const drop = get<HTMLElement>("pdf-drop");
+  card.addEventListener("dragover", event => {
+    event.preventDefault();
+    drop.classList.add("hover");
+  });
+  card.addEventListener("dragleave", event => {
+    if (!card.contains(event.relatedTarget as Node | null)) drop.classList.remove("hover");
+  });
+  card.addEventListener("drop", event => {
+    event.preventDefault();
+    drop.classList.remove("hover");
+    if (input.disabled || !event.dataTransfer) return;
+    const files = event.dataTransfer.files;
+    if (files.length !== 1 || !files[0] || !/\.pdf$/i.test(files[0].name)) {
+      status.textContent = "Drop one searchable PDF at a time.";
+      return;
+    }
+    input.files = files;
+    input.dispatchEvent(new Event("change"));
+  });
+
+  let target: Box | undefined;
+  let cursor: { x: number; y: number } | undefined;
+  let start: typeof cursor;
+  let pendingTask = false;
+
+  const replacementFor = ({ text, replacement }: RedactionTerm) =>
+    replacement ?? (/@/.test(text) && !/^https?:/i.test(text) ? "<Email>" : "<Identifier>");
+
   const termLocations = (text: string): Selection[] => {
     const key = normalized(text);
     const existing = locations.get(key);
@@ -67,9 +139,7 @@ export const bindPlaygroundPdf = (): void => {
     return [
       ...companies.filter(company => company.enabled).flatMap(company => company.aliases.map(text => ({ text, replacement: company.replacement }))),
       ...brandRules(brands),
-      ...terms.filter(item => item.enabled && !aliases.has(normalized(item.text))).map(({ text, replacement }) => ({
-        text, replacement: replacement ?? (/@/.test(text) && !/^https?:/i.test(text) ? "<Email>" : "<Identifier>"),
-      })),
+      ...terms.filter(item => item.enabled && !aliases.has(normalized(item.text))).map(item => ({ text: item.text, replacement: replacementFor(item) })),
     ];
   };
   const edits = (selected = rules()): PdfEdit[] => {
@@ -109,6 +179,7 @@ export const bindPlaygroundPdf = (): void => {
     overlay.replaceChildren(
       ...locks().filter(item => item.page === pageIndex).map(item => mark(item.box, "is-protected")),
       ...edits().filter(item => item.page === pageIndex).map(item => mark(item.box, "is-substituted", item.replacement)),
+      ...(target ? [mark(target, "pdf-target")] : []),
       ...(draft ? [mark(draft, mode.value === "protect" ? "is-protected" : "is-redacted")] : []),
     );
   };
@@ -129,13 +200,26 @@ export const bindPlaygroundPdf = (): void => {
       : prompt.value.trim() ? "No figures matched. Try quoting a row label or draw a protected area." : "Enter a task or draw a protected area.";
     const firstMatch = get<HTMLButtonElement>("pdf-show-figures");
     firstMatch.disabled = rendering || exporting || !found.length;
-    download.disabled = exporting || rendering || scanningNames || !confirm.checked || !substitutions.length || !!blocked
-      || (prompt.value.trim() !== "" && !protectedRegions.length);
+    const reason = exporting ? status.textContent || "Verifying output…" : rendering ? "Rendering the page…"
+      : !canvas.width ? "Choose a PDF that can be previewed."
+      : pendingTask ? "Checking figures…" : scanningNames ? "Waiting for the local model scan…"
+      : blocked ? "Remove the overlap or change the protected area."
+      : !substitutions.length ? "Select a substitution or draw a region."
+      : prompt.value.trim() && !protectedRegions.length ? "Protect a matching figure or clear the figures field."
+      : !confirm.checked ? "Confirm your review to enable export." : "";
+    download.disabled = Boolean(reason);
+    nextStep.textContent = reason;
+    confirm.disabled = exporting || scanningNames || pendingTask || rendering;
+    undo.disabled = !past.length;
+    redo.disabled = !future.length;
+    step(download.disabled && !exporting ? 1 : 2);
     renderMarks();
   };
 
   const showPage = async (index: number): Promise<void> => {
-    if (rendering || exporting || !pdf) return;
+    if (rendering || exporting || !pdf || !pages[index]) return;
+    target = draft = cursor = start = drag = undefined;
+    viewport.scrollTop = viewport.scrollLeft = 0;
     const document = pdf;
     pageIndex = index;
     pagePicker.value = String(index);
@@ -143,9 +227,10 @@ export const bindPlaygroundPdf = (): void => {
     const restorePicker = !input.disabled;
     input.disabled = true;
     previous.disabled = next.disabled = pagePicker.disabled = true;
+    update();
     try {
       const page = await document.getPage(index + 1);
-      await renderPdfPage(page, canvas, Math.min(1.5, 1050 / pages[index]!.width));
+      await renderPdfPage(page, canvas, Math.min(3, 2100 / pages[index]!.width, Math.sqrt(7_800_000 / (pages[index]!.width * pages[index]!.height))));
     } catch {
       status.textContent = "This page could not be previewed. Choose another PDF.";
       confirm.checked = false;
@@ -160,42 +245,78 @@ export const bindPlaygroundPdf = (): void => {
     }
   };
 
+  async function jump(page: number, box?: Box) {
+    if (rendering || exporting) return;
+    if (pageIndex !== page) await showPage(page);
+    if (pageIndex !== page || !canvas.width) return;
+    target = box;
+    renderMarks();
+    overlay.querySelector(".pdf-target")?.scrollIntoView({ block: "center", inline: "center" });
+  }
+
   const changed = (): void => {
     confirm.checked = false;
     update();
   };
 
   const renderTerms = (): void => {
-    const checkboxRow = (name: string, replacement: string, enabled: boolean, toggle: (checked: boolean) => void, aliases?: string[]): HTMLElement => {
+    const byCategory = new Map<string, HTMLElement[]>();
+    function suggestion(category: string, item: CompanyGroup | RedactionTerm) {
+      const isGroup = "aliases" in item;
+      const texts = isGroup ? item.aliases : [item.text];
+      const row = document.createElement("div");
+      row.className = "between";
       const label = document.createElement("label");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = enabled;
-      checkbox.addEventListener("change", () => {
-        toggle(checkbox.checked);
-        changed();
-      });
-      const text = document.createElement("span");
-      text.textContent = name;
-      if (aliases) {
-        label.dataset.replacement = replacement;
-        const detail = document.createElement("small");
-        detail.className = "pdf-company-aliases";
-        detail.textContent = aliases.join(" · ");
-        text.append(detail);
-      }
-      label.append(checkbox, text);
-      return label;
-    };
+      checkbox.checked = item.enabled;
+      checkbox.onchange = () => { item.enabled = checkbox.checked; changed(); };
+      const body = document.createElement("span");
+      body.textContent = isGroup ? item.replacement : item.text;
+      const detail = document.createElement("small");
+      detail.textContent = isGroup ? texts.join(" · ") : `→ ${replacementFor(item)}`;
+      body.append(detail);
+      label.append(checkbox, body);
+      const locate = document.createElement("button");
+      locate.className = "compact";
+      locate.textContent = "Find";
+      locate.setAttribute("aria-label", `Find ${body.textContent}`);
+      let index = 0;
+      locate.onclick = () => {
+        const hits = texts.flatMap(termLocations);
+        if (!hits.length) {
+          status.textContent = "No exact match. Mark the area on the page instead.";
+          return;
+        }
+        const hit = hits[index % hits.length]!;
+        void jump(hit.page, hit.box);
+        locate.textContent = `${index % hits.length + 1} / ${hits.length}`;
+        index++;
+      };
+      row.append(label, locate);
+      const entries = byCategory.get(category) ?? [];
+      entries.push(row);
+      byCategory.set(category, entries);
+    }
     const groups = [...companies, ...brands];
     const grouped = new Set(groups.flatMap(group => group.aliases.map(normalized)));
-    list.replaceChildren(
-      ...groups.map(group => checkboxRow(group.replacement, group.replacement, group.enabled,
-        checked => { group.enabled = checked; }, group.aliases)),
-      ...terms.filter(item => !grouped.has(normalized(item.text))).map(item =>
-        checkboxRow(item.replacement ? `${item.text} → ${item.replacement}` : item.text, item.replacement ?? "<Identifier>", item.enabled,
-          checked => { item.enabled = checked; })),
-    );
+    for (const company of companies) suggestion("Companies", company);
+    for (const brand of brands) suggestion("Brands", brand);
+    for (const item of terms) {
+      if (grouped.has(normalized(item.text))) continue;
+      const group = item.replacement === "<Event date>" ? "Dates"
+        : item.replacement === "<Address>" || item.replacement === "<Location>" ? "Addresses and locations" : "Other identifiers";
+      suggestion(group, item);
+    }
+    list.replaceChildren(...Array.from(byCategory, ([category, rows]) => {
+      const section = document.createElement("details");
+      section.open = true;
+      const heading = document.createElement("summary");
+      heading.textContent = `${category} (${rows.length})`;
+      section.append(heading, ...rows);
+      return section;
+    }));
+    if (!byCategory.size) list.textContent = "No suggestions yet. Add text or mark a region.";
     const selected = termCompany.value;
     termCompany.replaceChildren(
       new Option("New company", "new"),
@@ -218,22 +339,21 @@ export const bindPlaygroundPdf = (): void => {
       button.type = "button";
       button.textContent = `Remove ${region.kind === "protect" ? "protection" : region.replacement ?? "substitution"} on p. ${region.page + 1}`;
       button.addEventListener("click", () => {
-        regions.splice(index, 1);
-        renderRegions();
-        changed();
+        changeRegions(regions.filter((_, i) => i !== index));
       });
       return button;
     }));
   };
 
   const scanPrompt = (): void => {
+    pendingTask = false;
     found = findProtectedRows(pages, prompt.value);
     matchDetails.hidden = !found.length;
     matchList.replaceChildren(...found.map(row => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = `P. ${row.page + 1} · ${row.text}`;
-      button.addEventListener("click", () => void showPage(row.page));
+      button.addEventListener("click", () => void jump(row.page, row.boxes[0]));
       return button;
     }));
     update();
@@ -243,6 +363,7 @@ export const bindPlaygroundPdf = (): void => {
     const excerpt = buildPdfEntityExcerpt(pages);
     if (!excerpt || scanningNames) return;
     scanningNames = true;
+    confirm.checked = false;
     retryModel.hidden = true;
     modelStatus.textContent = "Grouping company names and aliases with the local model…";
     update();
@@ -306,6 +427,14 @@ export const bindPlaygroundPdf = (): void => {
     if (!file || rendering || exporting) return;
     input.disabled = true;
     review.hidden = true;
+    step(0);
+    clearTimeout(scanTimer);
+    pendingTask = false;
+    prompt.disabled = true;
+    term.value = "";
+    setZoom(100);
+    pageIndex = 0;
+    past.length = future.length = 0;
     retryModel.hidden = true;
     modelStatus.textContent = "";
     status.textContent = "Opening PDF locally…";
@@ -340,17 +469,20 @@ export const bindPlaygroundPdf = (): void => {
     } finally {
       input.disabled = false;
       input.value = "";
+      prompt.disabled = false;
     }
   });
 
   prompt.addEventListener("input", () => {
     confirm.checked = false;
-    download.disabled = true;
+    if (!pdf) return;
+    pendingTask = true;
+    update();
     clearTimeout(scanTimer);
     scanTimer = setTimeout(scanPrompt, 180);
   });
   get<HTMLButtonElement>("pdf-show-figures").addEventListener("click", () => {
-    if (found[0]) void showPage(found[0].page);
+    if (found[0]) void jump(found[0].page, found[0].boxes[0]);
   });
   previous.addEventListener("click", () => void showPage(pageIndex - 1));
   next.addEventListener("click", () => void showPage(pageIndex + 1));
@@ -389,7 +521,7 @@ export const bindPlaygroundPdf = (): void => {
     status.textContent = `Selected matches on ${new Set(matches.map(match => match.page)).size} pages.`;
     renderTerms();
     changed();
-    void showPage(matches[0]!.page);
+    void jump(matches[0]!.page, matches[0]!.box);
   };
   add.addEventListener("click", addTerm);
   term.addEventListener("keydown", event => {
@@ -406,6 +538,7 @@ export const bindPlaygroundPdf = (): void => {
   };
   stage.addEventListener("pointerdown", event => {
     if (event.button !== 0 || rendering || exporting || !canvas.width) return;
+    target = draft = cursor = start = undefined;
     stage.setPointerCapture(event.pointerId);
     drag = { id: event.pointerId, ...position(event) };
   });
@@ -415,17 +548,46 @@ export const bindPlaygroundPdf = (): void => {
     draft = { left: Math.min(drag.x, x), top: Math.min(drag.y, y), right: Math.max(drag.x, x), bottom: Math.max(drag.y, y) };
     renderMarks();
   });
-  stage.addEventListener("pointerup", event => {
-    if (drag?.id !== event.pointerId || !draft || draft.right - draft.left < 3 || draft.bottom - draft.top < 3) return;
+  const addRegion = (box: Box) => {
     const replacement = [...companies, ...brands].find(group => group.replacement === mode.value)?.replacement;
-    regions.push({
+    changeRegions([...regions, {
       page: pageIndex,
-      box: draft,
+      box,
       kind: mode.value === "protect" ? "protect" : "redact",
       ...(replacement ? { replacement } : {}),
-    });
-    renderRegions();
-    changed();
+    }]);
+  };
+  stage.addEventListener("pointerup", event => {
+    if (drag?.id === event.pointerId && draft && draft.right - draft.left >= 3 && draft.bottom - draft.top >= 3) addRegion(draft);
+  });
+  stage.addEventListener("keydown", event => {
+    if (drag || rendering || exporting || !canvas.width) return;
+    const page = pages[pageIndex]!;
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape"].includes(event.key)) return;
+    event.preventDefault();
+    cursor ??= { x: page.width / 2, y: page.height / 2 };
+    const stepSize = event.shiftKey ? 1 : 8;
+    if (event.key === "Escape") {
+      cursor = start = draft = target = undefined;
+      renderMarks();
+      return;
+    }
+    if (event.key === "Enter") {
+      if (!start) start = { ...cursor };
+      else if (draft && draft.right - draft.left >= 3 && draft.bottom - draft.top >= 3) {
+        addRegion(draft);
+        draft = start = undefined;
+      }
+    }
+    if (event.key === "ArrowLeft") cursor.x = Math.max(0, cursor.x - stepSize);
+    if (event.key === "ArrowRight") cursor.x = Math.min(page.width, cursor.x + stepSize);
+    if (event.key === "ArrowUp") cursor.y = Math.max(0, cursor.y - stepSize);
+    if (event.key === "ArrowDown") cursor.y = Math.min(page.height, cursor.y + stepSize);
+    const { x, y } = cursor;
+    target = { left: x, right: x, top: y, bottom: y };
+    if (start) draft = { left: Math.min(x, start.x), right: Math.max(x, start.x), top: Math.min(y, start.y), bottom: Math.max(y, start.y) };
+    renderMarks();
+    overlay.querySelector(".pdf-target")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
   stage.addEventListener("lostpointercapture", () => {
     drag = undefined;
@@ -438,6 +600,7 @@ export const bindPlaygroundPdf = (): void => {
     scanPrompt();
     if (download.disabled) return;
     exporting = true;
+    status.textContent = "Preparing export…";
     input.disabled = true;
     review.inert = true;
     prompt.disabled = true;
@@ -447,7 +610,7 @@ export const bindPlaygroundPdf = (): void => {
       const selected = rules();
       const bytes = await createAnonymizedPdf(
         pdf, pages, edits(selected), protectedRegions, selected,
-        (message) => { status.textContent = message; },
+        (message) => { nextStep.textContent = status.textContent = message; },
       );
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       const link = document.createElement("a");
@@ -464,6 +627,7 @@ export const bindPlaygroundPdf = (): void => {
       prompt.disabled = false;
       review.inert = false;
       update();
+      nextStep.textContent = status.textContent;
     }
   });
 };

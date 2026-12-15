@@ -75,57 +75,86 @@
       </div>
       <p class="privacy"><span data-icon="lock"></span>Drafts stay in this tab. Guard records no prompt text in activity history.</p>
     </section>
-      <section hidden id="pdf-workspace" class="workspace-card pdf-workspace" aria-labelledby="pdf-title">
-        <h2 id="pdf-title">Anonymize a PDF</h2>
-        <p>Replace companies, brands, addresses and identifying dates with consistent placeholders.</p>
-        <div class="pdf-inputs">
-          <div><label for="pdf-file">Searchable PDF</label><input type="file" id="pdf-file" accept=".pdf,application/pdf"></div>
-          <div><label for="pdf-task">What should the PDF preserve?</label><input type="text" id="pdf-task" placeholder="Verify net revenue and operating cash flow" maxlength="1000"></div>
-        </div>
-        <p id="pdf-status" role="status"></p>
-        <div id="pdf-review" hidden>
-          <div class="pdf-review-head">
-            <p id="pdf-figure-count" aria-live="polite"></p>
-            <button id="pdf-show-figures" type="button">Show matches</button>
-          </div>
-          <details id="pdf-match-details" hidden>
-            <summary>Review protected rows and headings</summary>
-            <div id="pdf-match-list"></div>
-          </details>
-          <div class="pdf-review-grid">
-            <div class="pdf-preview">
-              <div class="pdf-page-nav">
-                <button id="pdf-prev" type="button" aria-label="Previous page">←</button>
+    <section hidden id="pdf-workspace" aria-labelledby="pdf-title">
+      <div class="heading between wrap">
+        <div><h1 id="pdf-title">PDF review</h1><p>Replace identifying details and keep the figures you need.</p></div>
+        <ol class="steps" aria-label="Review progress">
+          <li aria-current="step">1. Open</li><li>2. Review</li><li>3. Export</li>
+        </ol>
+      </div>
+      <div class="pdf-inputs glass">
+        <label for="pdf-file" id="pdf-drop">
+          <span data-icon="upload" class="tile"></span>
+          <span><strong>Choose or drop a searchable PDF</strong><small>Up to 20 MB and 300 upright pages. Scanned pages need OCR first.</small></span>
+          <input type="file" id="pdf-file" accept=".pdf,application/pdf">
+        </label>
+        <label class="task" for="pdf-task">Figures to keep <small>(optional)</small>
+          <input type="text" id="pdf-task" placeholder="Net revenue and operating cash flow" maxlength="1000">
+          <small>Use quotes to match a specific row label.</small>
+        </label>
+      </div>
+      <p id="pdf-status" role="status"></p>
+      <div id="pdf-review" hidden>
+        <div class="pdf-review-grid">
+          <section class="pdf-preview glass" aria-label="Page preview">
+            <div class="pdf-page-nav between wrap">
+              <div class="row">
+                <button id="pdf-prev" class="icon-button" aria-label="Previous page" data-icon="left"></button>
                 <select id="pdf-page" aria-label="Preview page"></select>
-                <button id="pdf-next" type="button" aria-label="Next page">→</button>
+                <button id="pdf-next" class="icon-button" aria-label="Next page" data-icon="right"></button>
               </div>
-              <label for="pdf-mode">Drag on the page to mark a region</label>
-              <select id="pdf-mode"><option value="redact">Substitute region</option><option value="protect">Protect region</option></select>
-              <div id="pdf-stage" class="pdf-stage">
-                <canvas id="pdf-canvas" aria-label="Original PDF page preview"></canvas>
+              <div class="row">
+                <button class="icon-button" id="pdf-minus" aria-label="Zoom out" data-icon="minus"></button>
+                <output id="pdf-zoom">100%</output>
+                <button class="icon-button" id="pdf-plus" aria-label="Zoom in" data-icon="plus"></button>
+                <button class="compact" id="pdf-fit" title="Fit to width"><span data-icon="fit"></span>Fit</button>
+              </div>
+            </div>
+            <div class="between wrap drawing">
+              <select id="pdf-mode" aria-label="Region tool"></select>
+              <div class="row">
+                <button class="icon-button" id="pdf-undo" aria-label="Undo region edit" title="Undo region edit" data-icon="undo" disabled></button>
+                <button class="icon-button" id="pdf-redo" aria-label="Redo region edit" title="Redo region edit" data-icon="redo" disabled></button>
+              </div>
+            </div>
+            <div id="pdf-viewport">
+              <div id="pdf-stage" tabindex="0" aria-label="Mark a region" aria-describedby="pdf-instructions">
+                <canvas id="pdf-canvas" aria-label="PDF preview with proposed changes"></canvas>
                 <div id="pdf-marks" aria-hidden="true"></div>
               </div>
-              <p class="pdf-legend"><span class="pdf-legend-protected">Protected</span><span class="pdf-legend-redacted">Substitution</span></p>
             </div>
-            <div class="pdf-selections">
-              <h3>Substitutions</h3>
-              <p>Review the suggested replacements and check images or logos. Exact figures can still identify a source.</p>
-              <p id="pdf-model-status" class="pdf-model-status" role="status"></p>
-              <button id="pdf-model-retry" type="button" hidden>Retry local model</button>
-              <label for="pdf-term">Add exact text</label>
-              <div class="pdf-add-row"><input type="text" id="pdf-term" placeholder="Company name or alias" maxlength="150"><button id="pdf-add" type="button">Add</button></div>
-              <select id="pdf-term-company" aria-label="Assign placeholder"><option value="new">New company</option><option value="identifier">Other identifier</option></select>
-              <div id="pdf-terms"></div>
-              <div id="pdf-regions"></div>
-            </div>
-          </div>
-          <p id="pdf-conflict" role="alert"></p>
-          <div class="pdf-export">
-            <label><input type="checkbox" id="pdf-confirm"> I reviewed the substitutions and the figures to keep.</label>
-            <button id="pdf-export" type="button" disabled>Download anonymized PDF</button>
-          </div>
+            <div class="pdf-legend row wrap"><span class="kept">Protected</span><span class="replaced">Substitution</span></div>
+            <p id="pdf-instructions">Drag to mark a region. With the page focused, move with arrows and use Enter to start and finish. Escape cancels.</p>
+          </section>
+          <section class="pdf-selections glass" aria-label="Review changes">
+            <h2>Review changes</h2>
+            <p>Check aliases, images and logos manually. Exact figures can still identify a source.</p>
+            <p id="pdf-model-status" role="status"></p>
+            <button class="compact" id="pdf-model-retry" hidden>Retry local model</button>
+            <h3>Protected figures</h3>
+            <p id="pdf-figure-count" aria-live="polite"></p>
+            <button class="compact" id="pdf-show-figures">Show matches</button>
+            <details id="pdf-match-details" hidden>
+              <summary>Rows and headings</summary><div id="pdf-match-list"></div>
+            </details>
+            <h3>Substitutions</h3>
+            <div id="pdf-terms"></div>
+            <label for="pdf-term">Add exact text</label>
+            <div class="row"><input type="text" id="pdf-term" placeholder="Company name or alias" maxlength="150"><button id="pdf-add">Add</button></div>
+            <select id="pdf-term-company" aria-label="Assign placeholder"></select>
+            <div id="pdf-regions"></div>
+          </section>
         </div>
-      </section>
+        <div class="pdf-export between wrap glass">
+          <div>
+            <label class="row"><input type="checkbox" id="pdf-confirm">I reviewed the substitutions and the figures to keep.</label>
+            <p id="pdf-conflict" role="alert"></p>
+            <p id="pdf-next-step" role="status"></p>
+          </div>
+          <button id="pdf-export" class="primary" disabled><span data-icon="download"></span>Export PDF</button>
+        </div>
+      </div>
+    </section>
   </main>
   <aside id="intro" class="between wrap glass" hidden>
     <div class="row"><span class="tile" data-icon="shield"></span><div><strong>New to Guard?</strong><p>See how to review a warning and apply a change.</p></div></div>

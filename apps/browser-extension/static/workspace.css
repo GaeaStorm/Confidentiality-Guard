@@ -1,4 +1,5 @@
 body {
+  font: inherit;
   background:
     radial-gradient(ellipse 64% 78% at 96% -5%, var(--glow), transparent),
     radial-gradient(ellipse 56% 75% at -5% 14%, var(--sky), transparent),
