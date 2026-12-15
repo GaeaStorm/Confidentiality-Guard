@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultPolicy } from "@confidentiality-guard/policy-engine";
+import { defaultPolicy, resolveLocalPolicy, type Policy } from "@confidentiality-guard/policy-engine";
 import { evaluateGuard } from "../src/guard";
 import { suggestGeneralizedPrompt } from "../src/local-generalizer";
 import { passingPromptCases } from "./pass-prompts";
@@ -150,5 +150,61 @@ describe("combined prompt guard", () => {
     expect(suggestion.status).toBe("ready");
     expect(suggestion.text).toContain("hypothetical company");
     expect(sendMessage).toHaveBeenCalledWith({ type: "GENERALIZE_PROMPT", source: "Private source prompt" });
+  });
+});
+
+describe("Claude destination", () => {
+  const claude = { service: "claude", host: "claude.ai", path: "/new" };
+
+  it("reviews work identifiers locally and rechecks the revised draft", async () => {
+    const result = await evaluateGuard(defaultPolicy, claude, "Witness Jordan Rivera can be reached at (212) 555-0198.");
+    expect(result.decision).toBe("sanitize");
+    expect(result.policy.destination.service).toBe("claude");
+    expect(result.protection.sanitizedText).not.toContain("Jordan Rivera");
+    expect((await evaluateGuard(defaultPolicy, claude, result.protection.sanitizedText)).decision).toBe("allow");
+  });
+
+  it.each([
+    ["SSN 123-45-6789", "block-regulated-data-in-claude"],
+    ["-----BEGIN PRIVATE KEY-----", "block-secrets-everywhere"],
+  ])("enforces hard blocks outside a work context (%s)", async (source, ruleId) => {
+    const result = await evaluateGuard(defaultPolicy, claude, source);
+    expect(result.decision).toBe("block");
+    expect(result.canOverride).toBe(false);
+    expect(result.policy.matchedRuleIds).toEqual([ruleId]);
+  });
+
+  it("applies Claude-specific warnings without changing the ChatGPT personal heuristic", async () => {
+    const source = "Internal use only. Please rephrase this.";
+    const result = await evaluateGuard({ ...defaultPolicy, flagHandling: "must_adjust" }, claude, source);
+    expect(result.decision).toBe("flag");
+    expect(result.canOverride).toBe(false);
+    expect(result.policy.matchedRuleIds).toEqual(["warn-confidential-claude"]);
+    expect((await evaluateGuard(defaultPolicy, destination, source)).decision).toBe("allow");
+  });
+
+  it("respects separate custom rules for Claude and ChatGPT", async () => {
+    const policy: Policy = {
+      ...defaultPolicy,
+      rules: [{ id: "review-claude", description: "Review all Claude prompts", services: ["claude"], decision: "warn" }],
+    };
+    const source = "Summarize the public filing.";
+    expect((await evaluateGuard(policy, claude, source)).decision).toBe("flag");
+    expect((await evaluateGuard(policy, destination, source)).decision).toBe("allow");
+  });
+
+  it("extends only previous local defaults and retains the user's warning preference", async () => {
+    const previous: Policy = {
+      ...defaultPolicy,
+      flagHandling: "must_adjust",
+      rules: defaultPolicy.rules.filter(rule => !rule.services?.includes("claude")),
+    };
+    const saved = JSON.stringify(previous);
+    const current = resolveLocalPolicy(previous);
+    expect(JSON.stringify(previous)).toBe(saved);
+    expect(current.flagHandling).toBe("must_adjust");
+    expect((await evaluateGuard(current, claude, "SSN 123-45-6789")).decision).toBe("block");
+    const custom: Policy = { ...previous, rules: previous.rules.map(rule => ({ ...rule, hosts: ["example.com"] })) };
+    expect(resolveLocalPolicy(custom)).toBe(custom);
   });
 });

@@ -45,19 +45,25 @@ export const evaluateGuard = async (
     ? evaluatePolicy(policy, destination, detectFindings(protection.sanitizedText))
     : policyEvaluation;
 
-  const personalChatContext = destination.service === "chatgpt" && !isLikelyConfidentialWorkPrompt(text);
+  const personalChatContext = (destination.service === "chatgpt" || destination.service === "claude")
+    && !isLikelyConfidentialWorkPrompt(text);
 
-  const decision: GuardDecision = personalChatContext
-    ? policyEvaluation.decision === "block" ? "block" : "allow"
-    : protection.action === "block" || transformedPolicyEvaluation.decision === "block"
-    ? "block"
-    : protection.action === "flag"
-      ? "flag"
-      : transformedPolicyEvaluation.decision === "warn"
-        ? "flag"
-        : protection.scrub.report.transformations.length > 0
-          ? "sanitize"
-          : "allow";
+  let decision: GuardDecision;
+  if (personalChatContext) {
+    // Keep ChatGPT's existing personal-chat behavior. Claude also respects
+    // explicit warnings and hard blocks outside a legal work context.
+    if (policyEvaluation.decision === "block" || (destination.service === "claude" && protection.action === "block")) {
+      decision = "block";
+    } else {
+      decision = destination.service === "claude" && policyEvaluation.decision === "warn" ? "flag" : "allow";
+    }
+  } else if (protection.action === "block" || transformedPolicyEvaluation.decision === "block") {
+    decision = "block";
+  } else if (protection.action === "flag" || transformedPolicyEvaluation.decision === "warn") {
+    decision = "flag";
+  } else {
+    decision = protection.scrub.report.transformations.length > 0 ? "sanitize" : "allow";
+  }
 
   return {
     decision,
