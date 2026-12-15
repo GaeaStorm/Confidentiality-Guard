@@ -1,30 +1,70 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <link rel="stylesheet" href="ui.css">
-    <title>Confidentiality Guard policy</title>
-  </head>
-  <body class="options">
-    <main>
-      <header><span class="mark">CG</span><div><h1>Policy settings</h1><p>Rules are evaluated locally before covered submissions.</p></div></header>
-      <section class="setting-card" aria-labelledby="flag-handling-title">
-        <div><h2 id="flag-handling-title">Flag handling</h2><p>Credentials and hard blocks can never be ignored.</p></div>
-        <div class="choice-grid">
-          <label class="choice"><input type="radio" name="flag-handling" value="can_ignore"><span><strong>Can Ignore</strong><small>Show “Continue once” for warnings and matter flags.</small></span></label>
-          <label class="choice"><input type="radio" name="flag-handling" value="must_adjust"><span><strong>Must adjust</strong><small>Require anonymizing, generalizing, or editing before send.</small></span></label>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Confidentiality Guard · Settings</title>
+  <link rel="icon" href="shield.svg">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <header class="between wrap">
+    <div class="brand"><img src="shield.svg" alt="">Confidentiality Guard</div>
+    <button id="workspace" class="compact">Open workspace <span data-icon="arrow"></span></button>
+  </header>
+  <main>
+    <h1>Settings</h1>
+    <section class="glass">
+      <div class="between wrap"><h2 class="row"><span class="tile" data-icon="shield"></span>Protection</h2><p id="managed" role="status"></p></div>
+      <p>Guard checks pastes, send attempts and supported attachments on ChatGPT, Clio and Harvey.</p>
+      <fieldset disabled id="handling">
+        <legend>When Guard flags a draft</legend>
+        <div class="choices">
+          <label><input type="radio" name="handling" value="can_ignore"><span><strong>Allow a one-time exception</strong><small>Offer the option to send unchanged. Personal mode is available on ChatGPT.</small></span></label>
+          <label><input type="radio" name="handling" value="must_adjust"><span><strong>Require changes</strong><small>Review and edit flagged drafts before sending. Personal mode is disabled.</small></span></label>
         </div>
-      </section>
-      <section class="setting-card model-card" aria-labelledby="local-model-title">
-        <div><h2 id="local-model-title">Local generalization model</h2><p>Generalize starts the model automatically. You can also load it here.</p></div>
-        <div class="model-row"><span id="model-status" class="model-status" role="status"></span><button id="start-model" type="button">Start local model</button></div>
-      </section>
-      <label for="policy">Policy JSON</label>
-      <textarea id="policy" spellcheck="false"></textarea>
-      <div class="actions"><span id="status" role="status"></span><button id="save">Save policy</button></div>
-      <p class="privacy">Audit events contain the destination, decision, rule IDs, and finding categories—never source text.</p>
-    </main>
-    <script src="options.js"></script>
-  </body>
+      </fieldset>
+      <p class="caption">Hard blocks always apply. Save your policy to update these rules.</p>
+      <details class="privacy-info">
+        <summary>Privacy &amp; processing</summary>
+        <p>Guard evaluates rules in the browser. Generalization and PDF name grouping use a local helper. Generalization can also use a development server on this computer.</p>
+        <p>Activity history stores up to 250 events locally, with time, destination, action type, decision, categories and rule IDs. It excludes prompt text, matched values and filenames.</p>
+        <p>Sites can read what you enter in their editors. Sending a draft or attaching a file shares it with that site. Guard does not verify your account or workspace. Check your firm’s policy before sharing.</p>
+      </details>
+    </section>
+    <section class="glass">
+      <div class="between wrap">
+        <h2 class="row"><span class="tile" data-icon="laptop"></span>Local processing</h2>
+        <span id="model-status" role="status"></span>
+      </div>
+      <p>The local model helps generalize details and group PDF names. Standard checks and identifier replacement work independently.</p>
+      <p id="model-help"></p>
+      <button id="start-model" hidden>Start local model</button>
+      <details>
+        <summary>Troubleshooting</summary>
+        <p>Ask your IT administrator to install the local helper for this browser and extension ID. Reload Guard and reopen this page to check availability. A first launch can take a few minutes.</p>
+      </details>
+    </section>
+    <section class="glass">
+      <h2 class="row"><span class="tile" data-icon="palette"></span>Appearance</h2>
+      <label class="between" for="theme">Theme
+        <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+      <label class="row"><input type="checkbox" id="opaque">Reduce transparency</label>
+      <p class="caption" id="appearance" role="status">Appearance changes are saved immediately on this device.</p>
+    </section>
+    <section class="glass">
+      <details id="advanced">
+        <summary>Advanced policy settings</summary>
+        <p>Only edit JSON if you manage the policy. Changes to warning behavior update both views.</p>
+        <label for="policy">Policy JSON</label>
+        <textarea id="policy" spellcheck="false" autocapitalize="off" readonly></textarea>
+      </details>
+    </section>
+    <footer class="between glass"><p id="status" role="status"></p><button class="primary" id="save" disabled>Save policy</button></footer>
+  </main>
+  <script src="options.js"></script>
+</body>
 </html>

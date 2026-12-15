@@ -1,4 +1,5 @@
 import { defaultPolicy, type Policy } from "@confidentiality-guard/policy-engine";
+import { parsePolicy } from "./policy-editor";
 import type { AuditEvent, Message, Response } from "./messages";
 import { getLocalModelAvailabilityInBackground, suggestGeneralizedPromptInBackground } from "./local-generalizer";
 import { nativeModelClient } from "./local-model-client";
@@ -70,7 +71,11 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse: (r
           sendResponse({ ok: true });
           break;
         case "SAVE_POLICY":
-          await chrome.storage.local.set({ [POLICY_KEY]: message.policy });
+          if (sender.url !== chrome.runtime.getURL("options.html") || (await getPolicy()).managed) {
+            sendResponse({ ok: false, error: "Policy changes are unavailable here." });
+            break;
+          }
+          await chrome.storage.local.set({ [POLICY_KEY]: parsePolicy(JSON.stringify(message.policy)) });
           sendResponse({ ok: true });
           break;
       }
