@@ -6,7 +6,9 @@ Local Lens checks legal drafts and supported attachments on your device. Review 
 
 [Claude review](docs/ui-claude.png) · [Minimized review](docs/ui-mini.png) · [Silver glass](docs/ui-silver.png) · [Toolbar popup](docs/ui-popup.png)
 
-These screenshots show the unpacked extension running over simulated chat pages. The sample conversations use fictional details.
+[Contextual warning](docs/ui-context.png) · [Settlement review](docs/ui-settlement.png) · [Undo](docs/ui-undo.png) · [Local processing](docs/ui-processing.png)
+
+These screenshots show the unpacked extension over simulated chat pages with fictional details and simulated model responses. The model status in the screenshots reflects the test environment.
 
 ## What works in this MVP
 
@@ -46,13 +48,16 @@ Load `apps/browser-extension/dist` as an unpacked extension.
 
 ### Try the chat demo
 
+Open [the rehearsal guide](docs/demo.html) from your local checkout for three copyable drafts, opening and closing title cards and a timed walkthrough. The witness and settlement examples work with the local language model turned off.
+
 1. Open `chatgpt.com` or `claude.ai` in a test profile. Check that the toolbar says **Local Lens active** and names the expected site. Leave Personal mode off.
 2. Paste this fictional draft into the composer. Standard identifier checks work without a model.
 
    > Witness Jordan Rivera can be reached at (212) 555-0198. Draft a follow-up about the seven-day deadline.
 
-3. Check the highlighted name and number. Use the minus button to minimize the review, read the deadline and reopen the pill.
-4. Select **Apply changes**. The draft should keep the deadline. End the demo here, before sending anything.
+3. Press and hold **Hold to compare** with the mouse, Space or Enter. Release to see the revision. Select a highlight to edit that replacement. Confirm the seven-day deadline appears in both drafts.
+4. Select **Apply changes**. The draft should keep the deadline. **Undo** restores an unchanged draft for up to 12 seconds in the same chat. Stop before sending anything.
+5. The floating lens opens a processing summary. **Settings → Appearance** can hide the idle shortcut while keeping warnings and undo available.
 
 With focus inside the review, **⌘ Return** on Mac or **Ctrl Enter** on Windows activates the primary action. For narrative warnings this first creates a preview. The shortcut never chooses the one-time exception. **Esc** closes an open disclosure or dismisses the review. **Settings → Appearance → Light** changes the graphite overlay to silver. **Reduce transparency** makes it opaque.
 
@@ -60,6 +65,7 @@ With focus inside the review, **⌘ Return** on Mac or **Ctrl Enter** on Windows
 
 On covered sites, paste a synthetic prompt or attempt to send one. The site can read text entered in its editor, including a paste before Local Lens reviews it. Only the workspace checks while you type.
 
+- The comparison checks recognized English date, amount and deadline wording. It cannot verify legal meaning. Reformatting, changing or dropping a detected phrase can require acknowledgment before applying a revision. New edits rerun this comparison.
 - A clear check leaves the composer uninterrupted. This does not guarantee confidentiality.
 - For identifiers, inspect the highlighted replacements and select **Apply changes**. For a matter warning, **Generalize** creates a local proposal. Check facts, deadlines and legal meaning first.
 - Applying a revision updates the draft. Send with the site's own controls when ready. Local Lens evaluates the revised text on that attempt. Drag the heading, collapse the panel or press Escape to return to the original editor.

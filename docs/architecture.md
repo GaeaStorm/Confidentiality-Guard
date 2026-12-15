@@ -18,6 +18,14 @@ The browser extension is the first enforcement layer because it can intervene be
 6. Generalize starts the registered local MLX helper on demand through Native Messaging. The extension menu can load the same model ahead of time. The background worker sends the source to the local model and checks the generated rewrite before insertion. The loopback server is available for development.
 7. The background worker records findings as local metadata. Events exclude original text, replacement text, matched values and filenames.
 
+### Draft review and undo
+
+On ChatGPT and Claude, the floating lens binds to a visible composer. Its status reflects the policy connection and current review. The idle state triggers no draft evaluation. Opening the processing panel checks whether the local helper or loopback development server responds. A successful availability check does not prove the model can complete a rewrite.
+
+Proposed replacements stay in memory. Comparing temporarily shows the source text and editing a replacement recomputes phrase matches. The checker counts complete date, amount and deadline expressions after normalizing case and whitespace. A missing match requires acknowledgment. This comparison does not evaluate legal significance.
+
+A successful application can retain the original draft in memory for 12 seconds. Undo requires the same conversation, editor and exact applied text. Editing, starting a new check or changing chats invalidates the offer. Neither action sends a message. The host site can read its own editor throughout.
+
 ### Destination policy updates
 
 Claude uses the service key `claude` and the exact HTTPS host `claude.ai`. Local Lens adds the Claude rules when loading a local copy of the previous default rules and preserves the warning preference. Edited rule sets and managed policies remain under their owner's control. The saved policy revision distinguishes new explicit configurations from legacy defaults.

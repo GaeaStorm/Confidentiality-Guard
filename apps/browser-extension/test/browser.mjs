@@ -86,16 +86,31 @@ async function waitText(current, selector, text) {
 
 // Drive the private overlay via Chromium's accessibility tree and real mouse input.
 // No test-only API or open shadow root is exposed by the extension.
-async function overlayButton(label, click = true) {
+async function overlayText(text) {
   const session = await context.newCDPSession(site);
   try {
     const { nodes } = await session.send("Accessibility.getFullAXTree");
-    const node = nodes.find(n => n.role?.value === "button" && n.name?.value === label);
+    return nodes.some(n => n.role?.value === "StaticText" && n.name?.value.includes(text));
+  } finally {
+    await session.detach();
+  }
+}
+
+async function overlayButton(label, click = true, role = "button") {
+  const session = await context.newCDPSession(site);
+  try {
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    const node = nodes.find(n => n.role?.value === role && n.name?.value === label);
     if (!click) return !!node;
     assert.ok(node, `Missing ${label}: ${nodes.map(n => n.name?.value).filter(Boolean).join(" | ")}`);
+    // Expanding a disclosure can reposition the floating panel above the composer.
+    await site.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const { model } = await session.send("DOM.getBoxModel", { backendNodeId: node.backendDOMNodeId });
     const [x, y, , , right, bottom] = model.border;
-    await site.mouse.click((x + right) / 2, (y + bottom) / 2);
+    if (click === "hold") {
+      await site.mouse.move((x + right) / 2, (y + bottom) / 2);
+      await site.mouse.down();
+    } else await site.mouse.click((x + right) / 2, (y + bottom) / 2);
   } finally {
     await session.detach();
   }
@@ -536,6 +551,14 @@ for (const service of ["Claude", "ChatGPT"]) {
     assert.deepEqual(await sent(), []);
     assert.equal(await site.locator(panel).count(), 0);
 
+    const lens = "#local-lens-assistant";
+    await site.locator(lens + "[data-state=active]").waitFor();
+    await shot(site, claude ? "claude-idle" : "chatgpt-idle");
+    await overlayButton("Local Lens · Privacy and processing");
+    assert.equal(await overlayText("Metadata only"), true);
+    assert.equal(await overlayText("Available"), true);
+    await shot(site, claude ? "claude-privacy" : "chatgpt-privacy");
+    await site.keyboard.press("Escape");
     await rich.focus();
     await rich.evaluate(el => {
       const clipboardData = new DataTransfer();
@@ -557,6 +580,16 @@ for (const service of ["Claude", "ChatGPT"]) {
       await options.selectOption("#theme", "system");
       await site.locator(panel + "[data-appearance=system]:not([data-opaque])").waitFor();
     }
+    assert.equal(await site.locator(lens).isVisible(), false);
+    assert.equal(await overlayText("In both drafts"), true);
+    await overlayButton("Hold to compare original", "hold");
+    assert.equal(await overlayText("Showing original"), true);
+    assert.equal(await overlayText("<name1>"), false);
+    await site.mouse.up();
+    assert.equal(await overlayText("<name1>"), true);
+    await overlayButton("Privacy and processing");
+    assert.equal(await overlayText("Cloud AI fallback"), true);
+    await site.keyboard.press("Escape");
     await overlayButton("Review details");
     await site.keyboard.press("Escape");
     await overlayButton("Collapse review");
@@ -570,8 +603,25 @@ for (const service of ["Claude", "ChatGPT"]) {
     assert.match(await rich.innerText(), /seven-day deadline/);
     assert.equal(await site.locator("textarea").inputValue(), "Outdated editor mirror");
 
+    await site.locator(lens + "[data-state=applied]").waitFor();
+    await shot(site, claude ? "claude-undo" : "chatgpt-undo");
+    await overlayButton("Undo changes");
+    assert.equal(await rich.innerText(), example);
+    assert.deepEqual(await sent(), []);
+    await send.click();
+    await site.locator(panel).waitFor();
+    await overlayButton("<name1>");
+    await site.keyboard.insertText("Witness A");
+    await site.keyboard.press("Control+Enter");
+    assert.equal(await overlayText("Witness A"), true);
+    assert.equal(await rich.innerText(), example);
+    await overlayButton("Apply changes");
+    await closed();
+    assert.match(await rich.innerText(), /Witness A/);
+    assert.deepEqual(await sent(), []);
     const clean = "Summarize the public filing.";
     await rich.fill(clean);
+    assert.equal(await overlayButton("Undo changes", false), false);
     await rich.press("Enter");
     await site.waitForFunction(() => window.sent.length > 0);
     assert.deepEqual(await sent(), [clean]);
@@ -588,6 +638,43 @@ for (const service of ["Claude", "ChatGPT"]) {
     await site.keyboard.press("Escape");
     await closed();
 
+    const settlement = "Witness Jordan Rivera can be reached at (212) 555-0198. Draft a reminder about the March 15 filing date and the $250,000 settlement amount.";
+    await rich.fill(settlement);
+    await send.click();
+    await site.locator(panel).waitFor();
+    assert.ok(await overlayText("In both drafts"));
+    assert.ok(await overlayText("March 15"));
+    assert.ok(await overlayText("<amount1>"));
+    assert.ok(await overlayText("Changed or missing"));
+    assert.ok(await overlayText("$250,000"));
+    await site.keyboard.press("Control+Enter");
+    assert.ok(await site.locator(panel).isVisible());
+    assert.equal(await rich.innerText(), settlement);
+    await shot(site, claude ? "claude-settlement" : "chatgpt-settlement");
+    await site.keyboard.press("Escape");
+    await closed();
+    await rich.fill(narrative + " Advise counsel on the seven-day deadline.");
+    await send.click();
+    await site.locator(panel).waitFor();
+    assert.equal(await overlayText("4 named locations"), true);
+    await shot(site, claude ? "claude-risk" : "chatgpt-risk");
+    await overlayButton("Generalize details");
+    const timeout = Date.now() + 4000;
+    while (!(await overlayButton("Apply changes", false)) && Date.now() < timeout) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.equal(await overlayText("Changed or missing"), true);
+    await site.keyboard.press("Meta+Enter");
+    assert.ok(await site.locator(panel).isVisible());
+    await shot(site, claude ? "claude-missing" : "chatgpt-missing");
+    await overlayButton("I reviewed the changed or missing details", true, "checkbox");
+    await overlayButton("Apply changes");
+    await closed();
+    assert.equal(await rich.innerText(), rewrite);
+    await overlayButton("Undo changes");
+    assert.match(await rich.innerText(), /seven-day deadline/);
+    await options.uncheck("#show-lens");
+    await site.locator(lens + "[data-hide-lens]").waitFor({ state: "attached" });
     await rich.fill(secret);
     await send.click();
     await site.locator(panel).waitFor();
@@ -595,6 +682,8 @@ for (const service of ["Claude", "ChatGPT"]) {
     await site.keyboard.press("Escape");
     await closed();
     assert.deepEqual(await sent(), [clean, example]);
+    await options.check("#show-lens");
+    await site.locator(lens + ":not([data-hide-lens])").waitFor();
 
     await rich.fill(example);
     await send.click();
@@ -608,3 +697,48 @@ for (const service of ["Claude", "ChatGPT"]) {
     assert.deepEqual(await sent(), [clean, example]);
   });
 }
+
+test("workspace reviews missing facts, compares by keyboard and invalidates saved edits", async () => {
+  await lab.setViewportSize({ width: 1280, height: 900 });
+  await lab.bringToFront();
+  await lab.click("[data-sample=cities]");
+  await waitText(lab, "#risk", "4 named locations");
+  await lab.click("#generalize");
+  await waitText(lab, ".facts", "Changed or missing");
+  assert.ok(await lab.isDisabled("#apply"));
+  assert.ok(await lab.isDisabled("#copy"));
+  await lab.check(".facts input");
+  assert.ok(await lab.isEnabled("#apply"));
+  await lab.focus(".compare");
+  await lab.keyboard.down("Space");
+  assert.match(await lab.innerText("#revision"), /Warsaw/);
+  await lab.keyboard.up("Space");
+  assert.equal(await lab.innerText("#revision"), rewrite);
+  await lab.locator(".replacement").first().click();
+  await lab.fill(".edit-box textarea", "Investigation sample");
+  await lab.click(".save-part");
+  assert.ok(await lab.isDisabled("#apply"));
+  assert.equal(await lab.isChecked(".facts input"), false);
+  await lab.check(".facts input");
+  await lab.click("#apply");
+  assert.match(await lab.inputValue("#content"), /Investigation sample/);
+  await lab.click("#undo");
+  assert.match(await lab.inputValue("#content"), /seven-day deadline/);
+  const stored = await worker.evaluate(() => chrome.storage.local.get(null));
+  assert.doesNotMatch(JSON.stringify(stored), /Investigation sample|Jordan|Witness A|Warsaw|seven-day deadline/);
+});
+
+test("offline demo guide opens both title cards and returns to the script", async () => {
+  const guide = await page(new URL("../../../docs/demo.html", import.meta.url).href);
+  assert.equal(await guide.locator("blockquote").count(), 3);
+  await guide.click("#opening");
+  assert.ok(await guide.locator("dialog").isVisible());
+  assert.equal(await guide.locator("dialog p").isVisible(), false);
+  await guide.keyboard.press("Escape");
+  await guide.click("#closing");
+  await waitText(guide, "dialog p", "Privacy, in focus.");
+  await shot(guide, "closing");
+  await guide.keyboard.press("Escape");
+  await shot(guide, "guide");
+  await guide.close();
+});
