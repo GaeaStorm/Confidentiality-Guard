@@ -2,7 +2,7 @@
 
 ## Product position
 
-LocalVeil helps users reduce identifying details. De-identification cannot guarantee anonymity. The intended workflow has six steps.
+Local Lens helps users reduce identifying details. De-identification cannot guarantee anonymity. The intended workflow has six steps.
 
 1. understand the destination and matter policy;
 2. replace direct and quasi-identifiers before transmission;

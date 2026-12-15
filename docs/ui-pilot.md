@@ -1,4 +1,4 @@
-# LocalVeil usability pilot
+# Local Lens usability pilot
 
 Test with five to seven additional small-firm lawyers. Keep individual observations separate from the original one-person pilot. The targets below are goals for a future study.
 
@@ -15,7 +15,7 @@ Read each request without hinting at the controls. Start timing when the task is
 
 | Task | Outcome | Target |
 | --- | --- | --- |
-| Determine whether LocalVeil is checking this tab, then repeat on an unsupported site | Correct status on both sites | Under 3 seconds per site |
+| Determine whether Local Lens is checking this tab, then repeat on an unsupported site | Correct status on both sites | Under 3 seconds per site |
 | Paste the synthetic witness example below and find the deadline during a warning | User reads the correct deadline | 100% |
 | Replace the identifying details and leave the edited text in the draft | Name, phone and ID replaced without help | At least 90% completion, under 5 seconds from warning |
 | Repeat the team's original timed scenario unchanged | Reviewed revision ready to send | Under 15 seconds |
@@ -33,4 +33,4 @@ On ChatGPT and Claude, use the [synthetic demo draft](../README.md#try-the-chat-
 
 ## After a session
 
-Ask what LocalVeil changed, what remains visible to the destination and what the lawyer would do if a rewrite changed a deadline. Record counts alongside percentages for the small sample. Investigate any unintended send or hard-block bypass before extending the pilot.
+Ask what Local Lens changed, what remains visible to the destination and what the lawyer would do if a rewrite changed a deadline. Record counts alongside percentages for the small sample. Investigate any unintended send or hard-block bypass before extending the pilot.

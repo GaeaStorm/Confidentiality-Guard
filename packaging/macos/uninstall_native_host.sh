@@ -10,4 +10,4 @@ do
   fi
 done
 
-echo "Removed the LocalVeil native model registration."
+echo "Removed the Local Lens native model registration."

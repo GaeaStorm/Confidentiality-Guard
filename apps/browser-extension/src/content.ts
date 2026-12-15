@@ -210,7 +210,7 @@ async function evaluate(text: string, source: ScanSource) {
 }
 
 let closeError: (() => void) | undefined;
-function reportError(message = "LocalVeil couldn’t check this draft. Reload the page and try again.") {
+function reportError(message = "Local Lens couldn’t check this draft. Reload the page and try again.") {
   closeError?.();
   closeError = notice(message);
 }
@@ -225,7 +225,7 @@ function resumeSend(editable: Editable, button?: HTMLElement) {
   try {
     if (candidate?.isConnected) candidate.click();
     else if (form) form.requestSubmit();
-    else reportError("LocalVeil couldn’t find the send control. Click the site’s Send button.");
+    else reportError("Local Lens couldn’t find the send control. Click the site’s Send button.");
   } finally {
     replay = undefined;
   }

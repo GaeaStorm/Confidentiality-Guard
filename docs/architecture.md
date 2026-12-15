@@ -10,7 +10,7 @@ The browser extension is the first enforcement layer because it can intervene be
 
 ## Request flow
 
-1. The LocalVeil content script observes pastes, send attempts, form submissions and file selections. On ChatGPT and Claude it pairs the visible editor with the nearby send control, ignoring hidden mirrors. Pasted text reaches the site editor before the review begins.
+1. The Local Lens content script observes pastes, send attempts, form submissions and file selections. On ChatGPT and Claude it pairs the visible editor with the nearby send control, ignoring hidden mirrors. Pasted text reaches the site editor before the review begins.
 2. For text, deterministic detectors, local entity recognition, and narrative-linkage checks run in the page's extension-isolated world.
 3. For a supported attachment, the extension extracts text locally. If the user chooses anonymization, it creates a new scrubbed file locally and substitutes that copy before the page receives the file-selection event.
 4. The shared policy engine combines finding categories with destination identity and the administrator's `can_ignore` or `must_adjust` flag policy.
@@ -20,7 +20,7 @@ The browser extension is the first enforcement layer because it can intervene be
 
 ### Destination policy updates
 
-Claude uses the service key `claude` and the exact HTTPS host `claude.ai`. LocalVeil adds the Claude rules when loading a local copy of the previous default rules and preserves the warning preference. Edited rule sets and managed policies remain under their owner's control. The saved policy revision distinguishes new explicit configurations from legacy defaults.
+Claude uses the service key `claude` and the exact HTTPS host `claude.ai`. Local Lens adds the Claude rules when loading a local copy of the previous default rules and preserves the warning preference. Edited rule sets and managed policies remain under their owner's control. The saved policy revision distinguishes new explicit configurations from legacy defaults.
 
 The policy engine has no browser dependency. Native agents and server-side gateways can use the same `Finding`, `Rule`, and `Evaluation` model. The separate de-identification engine converts matter text into semantic placeholders, evaluates residual linkage risk, and keeps reversal material inside the trusted local boundary. See [Legal-matter de-identification](deidentification.md).
 

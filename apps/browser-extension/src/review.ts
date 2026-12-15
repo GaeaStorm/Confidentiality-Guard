@@ -48,7 +48,7 @@ export function describeReview({ decision, protection, policy }: GuardEvaluation
         .map(label => (/^[aeiou]/i.test(label) ? "an " : "a ") + label));
       const reason = categories.size > 3
         ? `Review replacements for ${categories.size} kinds of identifying details.`
-        : `LocalVeil found ${labels}. Check the replacements before sharing.`;
+        : `Local Lens found ${labels}. Check the replacements before sharing.`;
       return { title: "Identifying details found", reason, count, changes };
     }
     case "allow":

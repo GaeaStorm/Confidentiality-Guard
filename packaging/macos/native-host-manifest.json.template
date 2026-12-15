@@ -1,6 +1,6 @@
 {
   "name": "com.confidentiality_guard.model",
-  "description": "On-demand local MLX model for LocalVeil",
+  "description": "On-demand local MLX model for Local Lens",
   "path": "__HOST_PATH__",
   "type": "stdio",
   "allowed_origins": ["chrome-extension://__EXTENSION_ID__/"]

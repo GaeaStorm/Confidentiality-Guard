@@ -1,7 +1,7 @@
 import theme from "../static/theme.css";
 import styles from "../static/intervention.css";
 import { bindAppearance } from "./appearance";
-import { icon } from "./icons";
+import { brand, icon } from "./icons";
 import type { GuardEvaluation } from "./guard";
 import { suggestGeneralizedPrompt } from "./local-generalizer";
 import { describeReview, renderReasons, renderRevision } from "./review";
@@ -103,13 +103,13 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
     const { title, reason, changes } = describeReview(evaluation);
     const count = `${changes} identifying detail${changes === 1 ? "" : "s"}`;
     const { host, root } = panel(signal, "confidentiality-guard-intervention", `
-      <button id="restore" class="glass" aria-label="Show LocalVeil review" hidden>
-        ${icon("veil")}<span></span>${icon("expand")}
+      <button id="restore" class="glass" aria-label="Show Local Lens review" hidden>
+        ${icon("lens")}<span></span>${icon("expand")}
       </button>
       <section class="card glass" role="alertdialog" aria-labelledby="title" aria-describedby="reason" data-decision="${decision}">
         <header>
           <div class="drag" title="Drag to move">
-            ${icon("veil")}<strong>LocalVeil</strong>
+            <span class="brand">${brand}</span>
             <span class="device">${icon("lock")}On device</span>
             ${icon("grip")}
           </div>

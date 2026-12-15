@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "LocalVeil",
-  "version": "0.2.0",
+  "name": "Local Lens",
+  "version": "0.2.1",
   "description": "Review identifying details on your device before sharing drafts and files with ChatGPT, Claude, Clio or Harvey.",
   "permissions": [
     "storage",
@@ -50,20 +50,20 @@
     }
   ],
   "action": {
-    "default_title": "LocalVeil",
+    "default_title": "Local Lens",
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "shield-16.png",
-      "32": "shield-32.png",
-      "48": "shield-48.png",
-      "128": "shield-128.png"
+      "16": "lens-16.png",
+      "32": "lens-32.png",
+      "48": "lens-48.png",
+      "128": "lens-128.png"
     }
   },
   "options_page": "options.html",
   "icons": {
-    "16": "shield-16.png",
-    "32": "shield-32.png",
-    "48": "shield-48.png",
-    "128": "shield-128.png"
+    "16": "lens-16.png",
+    "32": "lens-32.png",
+    "48": "lens-48.png",
+    "128": "lens-128.png"
   }
 }

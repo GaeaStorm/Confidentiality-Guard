@@ -69,7 +69,6 @@ main:has(#pdf-workspace:not([hidden])) { max-width: 1440px; }
   .tools .privacy { display: none; }
   .topbar { column-gap: 4px; }
   .brand { font-size: 15px; gap: 6px; }
-  .brand img { width: 28px; }
   .destination { display: flex; align-items: center; gap: 12px; }
   .destination select { width: auto; }
   #decision { padding: 16px; }
@@ -81,5 +80,4 @@ main:has(#pdf-workspace:not([hidden])) { max-width: 1440px; }
 @media (max-width: 380px) {
   .pane .compact { padding: 6px; }
   nav button { padding: 8px; }
-  .brand img { display: none; }
 }

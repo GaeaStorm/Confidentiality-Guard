@@ -34,8 +34,10 @@ header { padding: 7px 9px 4px 16px; gap: 2px; }
 .drag .grip { margin-left: auto; width: 16px; opacity: .52; }
 .drag:hover .grip { opacity: .92; }
 .drag:active { cursor: grabbing; }
-.drag strong { font-weight: 600; }
-.veil { width: 22px; height: 22px; flex: none; }
+.drag .brand { font-size: 14px; gap: 6px; }
+.drag .lens, #restore .lens { width: 32px; height: 32px; }
+#restore .lens { width: 22px; height: 22px; }
+:host(:not([data-appearance=light])) .lens .backplate { display: none; }
 .device {
   margin-left: 5px; padding-left: 11px; gap: 5px; border-left: 1px solid var(--rim);
   font-size: 12px; font-weight: 480; letter-spacing: -.01em; color: var(--muted);

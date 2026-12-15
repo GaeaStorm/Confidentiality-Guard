@@ -28,7 +28,7 @@ theme.onchange = opaque.onchange = async () => {
     await chrome.storage.local.set({ appearance });
     get("appearance").textContent = "Appearance saved on this device.";
   } catch {
-    get("appearance").textContent = "Couldn’t save appearance. Reload LocalVeil and try again.";
+    get("appearance").textContent = "Couldn’t save appearance. Reload Local Lens and try again.";
   }
 };
 get("workspace").onclick = () => void chrome.tabs.create({ url: chrome.runtime.getURL("playground.html") });
@@ -62,7 +62,7 @@ async function load() {
     saved = JSON.stringify(response.policy);
     sync();
   } catch {
-    tell("Couldn’t load policy. Reload LocalVeil and try again.", true);
+    tell("Couldn’t load policy. Reload Local Lens and try again.", true);
   }
 }
 void load();

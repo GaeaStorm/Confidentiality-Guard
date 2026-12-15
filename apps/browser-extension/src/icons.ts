@@ -1,6 +1,9 @@
-// Only static paths are inserted as SVG. Findings and drafts use text nodes.
+import lens from "../static/lens.svg";
+
+// Only bundled artwork and fixed labels use markup. Drafts and findings use text nodes.
+export const brand = `${lens}<span class="wordmark"><span>Local</span> <span>Lens</span></span>`;
+
 const paths = {
-  veil: "M2 4h4l6 11 6-11h4l-8.2 15a2 2 0 0 1-3.6 0ZM8.5 4h7L12 10.5Z",
   more: "M5 12h.1M12 12h.1M19 12h.1",
   expand: "m6 15 6-6 6 6",
   shield: "M12 2 21 5v6q0 7-9 11-9-4-9-11V5Z M8 9h8M8 13h5",
@@ -32,11 +35,13 @@ const paths = {
   fit: "M3 9V5h4m10 0h4v4m0 6v4h-4M7 19H3v-4M8 12h8",
 };
 
-export const icon = (name: keyof typeof paths): string =>
-  `<svg aria-hidden="true" class="icon ${name}" viewBox="0 0 24 24" fill="${name === "veil" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${name === "veil" ? 0 : name === "more" || name === "grip" ? 3.5 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+type IconName = keyof typeof paths | "lens";
+export const icon = (name: IconName): string => name === "lens" ? lens :
+  `<svg aria-hidden="true" class="icon ${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === "more" || name === "grip" ? 3.5 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 
 export const mountIcons = (root: ParentNode = document): void => {
+  root.querySelectorAll<HTMLElement>(".brand").forEach(element => { element.innerHTML = brand; });
   root.querySelectorAll<HTMLElement>("[data-icon]").forEach(element => {
-    element.innerHTML = icon(element.dataset.icon as keyof typeof paths);
+    element.innerHTML = icon(element.dataset.icon as IconName);
   });
 };

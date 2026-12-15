@@ -46,7 +46,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse: (r
           break;
         case "START_LOCAL_MODEL":
           if (!sender.url?.startsWith(chrome.runtime.getURL(""))) {
-            sendResponse({ ok: false, error: "Start the model from the LocalVeil menu." });
+            sendResponse({ ok: false, error: "Start the model from the Local Lens menu." });
             break;
           }
           await nativeModelClient.start();

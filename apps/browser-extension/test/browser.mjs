@@ -115,8 +115,35 @@ async function closed() {
 async function refreshPopup() {
   await site.bringToFront();
   await popup.reload();
-  await waitText(popup, "#state", "LocalVeil active");
+  await waitText(popup, "#state", "Local Lens active");
 }
+
+test("Local Lens wordmark and bundled toolbar icons", async () => {
+  for (const current of [popup, options, lab]) {
+    assert.match(await current.title(), /^Local Lens\b/);
+    const lines = current.locator(".brand .wordmark > span");
+    assert.deepEqual(await lines.allTextContents(), ["Local", "Lens"]);
+    const [first, last] = await Promise.all([lines.first().boundingBox(), lines.last().boundingBox()]);
+    assert.ok(first && last && last.y >= first.y + first.height - 1 && Math.abs(last.x - first.x) < 1,
+      `Expected a left-aligned stack on ${current.url()}`);
+    assert.equal(await current.locator(".brand svg.lens circle").count(), 2);
+  }
+  assert.ok(await popup.getByRole("heading", { name: "Local Lens", exact: true }).isVisible());
+  const manifest = await popup.evaluate(() => chrome.runtime.getManifest());
+  assert.equal(manifest.name, "Local Lens");
+  assert.equal(manifest.action.default_title, "Local Lens");
+  assert.deepEqual(manifest.action.default_icon, manifest.icons);
+  for (const size of [16, 32, 48, 128]) {
+    assert.equal(manifest.icons[size], `lens-${size}.png`);
+    const dimensions = await popup.evaluate(async path => {
+      const img = new Image();
+      img.src = chrome.runtime.getURL(path);
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    }, manifest.icons[size]);
+    assert.deepEqual(dimensions, [size, size]);
+  }
+});
 
 test("paste, collapse, drag, focus restoration and review before sending", async () => {
   await draft().fill(identifiers);
@@ -137,7 +164,7 @@ test("paste, collapse, drag, focus restoration and review before sending", async
   assert.ok((await site.locator(panel).boundingBox()).x < 230);
   await overlayButton("Collapse review");
   await site.locator(panel + "[data-mini]").waitFor();
-  await overlayButton("Show LocalVeil review");
+  await overlayButton("Show Local Lens review");
   await site.keyboard.press("Escape");
   await closed();
   assert.equal(await draft().evaluate(el => el.selectionStart), 8);
@@ -535,7 +562,7 @@ for (const service of ["Claude", "ChatGPT"]) {
     await overlayButton("Collapse review");
     await site.locator(panel + "[data-mini]").waitFor();
     await shot(site, claude ? "claude-mini" : "chatgpt-mini");
-    await overlayButton("Show LocalVeil review");
+    await overlayButton("Show Local Lens review");
     await site.keyboard.press(claude ? "Meta+Enter" : "Control+Enter");
     await closed();
     assert.deepEqual(await sent(), []);

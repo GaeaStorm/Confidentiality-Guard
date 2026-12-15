@@ -19,7 +19,7 @@ function display(state: string, detail: string, tone: "allow" | "flag" | "block"
   get("personal").hidden = true;
 }
 function unavailable() {
-  display("LocalVeil unavailable", "Reload the site to reconnect LocalVeil.", "block");
+  display("Local Lens unavailable", "Reload the site to reconnect Local Lens.", "block");
 }
 async function query(message: TabMessage) {
   if (tabId === undefined) return unavailable();
@@ -29,7 +29,7 @@ async function query(message: TabMessage) {
     if (!status?.active) return unavailable();
     const site = services[status.service] ?? "This site";
     if (status.personal) display("Personal mode", `${site} · Warnings paused. Blocks still apply.`, "flag");
-    else display("LocalVeil active", site, "allow");
+    else display("Local Lens active", site, "allow");
     get("personal").hidden = status.service !== "chatgpt";
     toggle.checked = status.personal;
     toggle.disabled = !status.canPause;
@@ -44,7 +44,7 @@ void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
   // Host permissions expose the URL only on covered sites.
   const url = tab.url && new URL(tab.url);
   if (!url || url.protocol !== "https:" || serviceFromHost(url.hostname) === "unknown") {
-    return display("Site not covered", "LocalVeil checks ChatGPT, Claude, Clio and Harvey.", "info");
+    return display("Site not covered", "Local Lens checks ChatGPT, Claude, Clio and Harvey.", "info");
   }
   tabId = tab.id;
   return query({ type: "GET_TAB_STATUS" });
@@ -88,10 +88,10 @@ void chrome.runtime.sendMessage({ type: "GET_EVENTS" }).then((response: Response
   if (!response.events.length) {
     const empty = document.createElement("li");
     empty.className = "muted";
-    empty.textContent = "No recent findings. Try a sample in the workspace to see how LocalVeil works.";
+    empty.textContent = "No recent findings. Try a sample in the workspace to see how Local Lens works.";
     history.append(empty);
   } else history.replaceChildren(...response.events.slice(0, 5).map(renderEvent));
-}).catch(() => { history.textContent = "Activity is unavailable. Reopen LocalVeil to try again."; });
+}).catch(() => { history.textContent = "Activity is unavailable. Reopen Local Lens to try again."; });
 
 get("settings").onclick = () => void chrome.runtime.openOptionsPage();
 get("playground").onclick = () => void chrome.tabs.create({ url: chrome.runtime.getURL("playground.html") });

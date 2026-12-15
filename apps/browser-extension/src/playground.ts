@@ -124,7 +124,7 @@ function schedule(delay = 180) {
   generalize.innerHTML = icon("prompt") + "Generalize details";
   if (!editor.value.trim()) {
     empty("Suggested changes will appear here.");
-    status("Ready to check", "LocalVeil checks as you type in this workspace.");
+    status("Ready to check", "Local Lens checks as you type in this workspace.");
     return;
   }
   empty("Checking your draft…");
