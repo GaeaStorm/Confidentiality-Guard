@@ -1,0 +1,413 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { PDFDocument } from "pdf-lib";
+
+const dist = fileURLToPath(new URL("../dist", import.meta.url));
+const identifiers = "Witness Jordan Rivera can be reached at (212) 555-0198. SSN 123-45-6789. The deadline is seven days.";
+const secret = "Synthetic private key marker: -----BEGIN PRIVATE KEY-----";
+const narrative = "Review the attached report covering 23 interviews in Warsaw, Prague, Budapest and Vienna concerning an employee whistleblower allegation.";
+const rewrite = "Review the employee investigation in multiple European cities.";
+const panel = "#confidentiality-guard-intervention";
+let context, worker, base, site, popup, options, lab;
+const errors = [];
+
+async function page(url) {
+  const current = await context.newPage();
+  current.on("pageerror", e => errors.push(e.message));
+  await current.goto(url);
+  return current;
+}
+
+async function shot(current, name, selector) {
+  if (!process.env.GUARD_SCREENSHOTS) return;
+  await (selector ? current.locator(selector) : current).screenshot({
+    path: `${process.env.GUARD_SCREENSHOTS}/${name}.png`, animations: "disabled", ...(!selector && { fullPage: true }),
+  });
+}
+
+before(async () => {
+  context = await chromium.launchPersistentContext("", {
+    channel: "chromium", headless: true, reducedMotion: "reduce",
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+  });
+  context.setDefaultTimeout(5000);
+  // All destination pages are synthetic. No real site or AI service is contacted.
+  await context.route(/^https?:/, route => route.fulfill({ contentType: "text/html", body: `
+    <style>body { background: #f5f7fa; font: 16px system-ui; }
+      form { position: fixed; bottom: 8%; left: 24%; width: 52%; }
+      textarea { width: 100%; height: 96px; border-radius: 16px; padding: 14px; font: inherit; }
+      button { margin-top: 6px; }</style>
+    <form><textarea aria-label="Draft"></textarea><button>Send</button></form>
+    <input type="file" multiple>
+    <script>
+      window.sent = []; window.files = [];
+      document.querySelector("form").onsubmit = event => {
+        event.preventDefault(); sent.push(document.querySelector("textarea").value);
+      };
+      document.querySelector("input").onchange = async event => {
+        for (const file of event.target.files) files.push(await file.text());
+      };
+    </script>` }));
+  worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+  base = new URL(".", worker.url()).href;
+  // Simulate native replies in the ephemeral worker. No model installation is required.
+  await worker.evaluate(text => {
+    globalThis.model = "ready";
+    chrome.runtime.connectNative = () => {
+      let reply;
+      return {
+        onMessage: { addListener(fn) { reply = fn; } },
+        onDisconnect: { addListener() {} },
+        postMessage(request) {
+          const system = request.messages?.[0]?.content ?? "";
+          const answer = system.includes("You audit") ? "PASS" : system.includes("You rewrite") ? text : "[]";
+          setTimeout(() => reply({ id: request.id, ok: globalThis.model !== "offline", loaded: true, text: answer }),
+            globalThis.model === "slow" ? 180 : 0);
+        },
+      };
+    };
+  }, rewrite);
+  options = await page(base + "options.html");
+  lab = await page(base + "playground.html");
+  popup = await page(base + "popup.html");
+  site = await page("https://chatgpt.com/");
+});
+
+after(async () => {
+  await context?.close();
+  assert.deepEqual(errors, []);
+});
+
+async function waitText(current, selector, text) {
+  await current.locator(selector).filter({ hasText: text }).first().waitFor();
+}
+
+// Drive the private overlay via Chromium's accessibility tree and real mouse input.
+// No test-only API or open shadow root is exposed by the extension.
+async function overlayButton(label, click = true) {
+  const session = await context.newCDPSession(site);
+  try {
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    const node = nodes.find(n => n.role?.value === "button" && n.name?.value === label);
+    if (!click) return !!node;
+    assert.ok(node, `Missing ${label}: ${nodes.map(n => n.name?.value).filter(Boolean).join(" | ")}`);
+    const { model } = await session.send("DOM.getBoxModel", { backendNodeId: node.backendDOMNodeId });
+    const [x, y, , , right, bottom] = model.border;
+    await site.mouse.click((x + right) / 2, (y + bottom) / 2);
+  } finally {
+    await session.detach();
+  }
+}
+const sent = () => site.evaluate(() => window.sent);
+const draft = () => site.locator("textarea");
+async function review(value, trigger = "click") {
+  await draft().fill(value);
+  if (trigger === "click") await site.locator("button").click();
+  else if (trigger === "submit") await site.locator("form").evaluate(form => form.requestSubmit());
+  else await draft().press("Enter");
+  await site.locator(panel).waitFor();
+}
+async function closed() {
+  await site.locator(panel).waitFor({ state: "detached" });
+}
+async function refreshPopup() {
+  await site.bringToFront();
+  await popup.reload();
+  await waitText(popup, "#state", "Guard active");
+}
+
+test("paste, collapse, drag, focus restoration and review before sending", async () => {
+  await draft().fill(identifiers);
+  await draft().evaluate(el => {
+    el.focus();
+    el.setSelectionRange(8, 14);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", el.value);
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData }));
+  });
+  await site.locator(panel).waitFor();
+  const box = await site.locator(panel).boundingBox();
+  assert.ok(box.y + box.height <= (await draft().boundingBox()).y);
+  await site.mouse.move(box.x + 80, box.y + 26);
+  await site.mouse.down();
+  await site.mouse.move(230, 110);
+  await site.mouse.up();
+  assert.ok((await site.locator(panel).boundingBox()).x < 230);
+  await overlayButton("Collapse review");
+  await site.locator(panel + "[data-mini]").waitFor();
+  await overlayButton("Show Guard review");
+  await site.keyboard.press("Escape");
+  await closed();
+  assert.equal(await draft().evaluate(el => el.selectionStart), 8);
+  assert.equal(await draft().inputValue(), identifiers);
+  await review(identifiers);
+  await shot(site, "warning");
+  await overlayButton("Apply changes");
+  await closed();
+  assert.deepEqual(await sent(), []);
+  const revised = await draft().inputValue();
+  assert.ok(!revised.includes("Jordan") && revised.includes("seven days"));
+  await draft().press("Enter");
+  await site.waitForFunction(() => window.sent.length === 1);
+  assert.deepEqual(await sent(), [revised]);
+});
+
+test("form submit, hard blocks, generalization preview and stale responses", async () => {
+  await review(secret, "submit");
+  assert.equal(await overlayButton("More options", false), false);
+  await site.keyboard.press("Escape");
+  await review(narrative, "Enter");
+  await overlayButton("Generalize details");
+  const deadline = Date.now() + 4000;
+  while (!(await overlayButton("Apply changes", false)) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(await draft().inputValue(), narrative);
+  await overlayButton("Apply changes");
+  await closed();
+  assert.equal(await draft().inputValue(), rewrite);
+  assert.equal((await sent()).length, 1);
+  await worker.evaluate(() => { globalThis.model = "slow"; });
+  await review(narrative);
+  await overlayButton("Generalize details");
+  await draft().fill("New draft");
+  await closed();
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await draft().inputValue(), "New draft");
+  await worker.evaluate(() => { globalThis.model = "ready"; });
+  await review(identifiers);
+  await overlayButton("More options");
+  await overlayButton("Send original once");
+  await site.waitForFunction(() => window.sent.length === 2);
+  await review(identifiers);
+  await site.keyboard.press("Escape");
+  assert.equal((await sent()).length, 2);
+});
+
+test("popup status, temporary personal mode and policy enforcement", async () => {
+  await refreshPopup();
+  await waitText(popup, "#events", "Identifying details found");
+  await shot(popup, "popup", "body");
+  await popup.locator("#pause").evaluate(toggle => toggle.click());
+  await waitText(popup, "#state", "Personal mode");
+  await draft().fill(identifiers);
+  await draft().press("Enter");
+  await site.waitForFunction(() => window.sent.length === 3);
+  await review(secret);
+  assert.equal(await overlayButton("More options", false), false);
+  await site.keyboard.press("Escape");
+  await overlayButton("Resume");
+  await review(identifiers);
+  await site.keyboard.press("Escape");
+  await refreshPopup();
+  await popup.locator("#pause").evaluate(toggle => toggle.click());
+  await waitText(popup, "#state", "Personal mode");
+  await site.reload();
+  await refreshPopup();
+  assert.equal(await popup.isChecked("#pause"), false);
+  await popup.locator("#pause").evaluate(toggle => toggle.click());
+  await waitText(popup, "#state", "Personal mode");
+  await options.check("[value=must_adjust]");
+  await options.click("#save");
+  await waitText(options, "#status", "Policy saved");
+  await refreshPopup();
+  assert.equal(await popup.isDisabled("#pause"), true);
+  await review(identifiers);
+  assert.equal(await overlayButton("More options", false), false);
+  await site.keyboard.press("Escape");
+  await options.check("[value=can_ignore]");
+  await options.click("#save");
+  await waitText(options, "#status", "Policy saved");
+});
+
+test("attachment revision, blocked file, metadata-only history", async () => {
+  const file = site.locator("input");
+  await file.setInputFiles({ name: "synthetic-witness.txt", mimeType: "text/plain", buffer: Buffer.from(identifiers) });
+  await site.locator(panel).waitFor();
+  await overlayButton("Attach revised copy");
+  await site.waitForFunction(() => window.files.length === 1);
+  assert.ok(!(await site.evaluate(() => window.files[0])).includes("Jordan"));
+  await file.setInputFiles({ name: "synthetic-key.txt", mimeType: "text/plain", buffer: Buffer.from(secret) });
+  await site.locator(panel).waitFor();
+  assert.equal(await overlayButton("More options", false), false);
+  await site.keyboard.press("Escape");
+  await closed();
+  assert.equal(await site.evaluate(() => window.files.length), 1);
+  const history = await worker.evaluate(async () => (await chrome.storage.local.get("auditEvents")).auditEvents);
+  assert.ok(history.some(event => event.source === "file" && event.guardDecision === "block"));
+  assert.doesNotMatch(JSON.stringify(history), /Jordan|Rivera|123-45|synthetic-|BEGIN PRIVATE|Warsaw/);
+});
+
+test("prompt views, local model errors, undo and settings", async () => {
+  await lab.bringToFront();
+  await lab.click("#tour");
+  await lab.click("#try");
+  await waitText(lab, "#title", "Identifying details");
+  assert.deepEqual(await lab.locator("mark").allTextContents(), ["<name1>", "(000) 000-0001", "000-00-0001"]);
+  await shot(lab, "workspace");
+  await lab.click("#apply");
+  await waitText(lab, "#title", "No issues detected");
+  await lab.click("#undo");
+  await waitText(lab, "#title", "Identifying details");
+  await lab.click("[data-sample=secret]");
+  await waitText(lab, "#title", "Sending blocked");
+  await lab.click("[data-sample=cities]");
+  await waitText(lab, "#title", "This matter");
+  await worker.evaluate(() => { globalThis.model = "offline"; });
+  await lab.click("#generalize");
+  await waitText(lab, "#feedback", "helper");
+  await worker.evaluate(() => { globalThis.model = "slow"; });
+  await lab.click("#generalize");
+  await lab.fill("#content", "New draft");
+  await waitText(lab, "#title", "No issues detected");
+  await new Promise(resolve => setTimeout(resolve, 700));
+  assert.equal(await lab.inputValue("#content"), "New draft");
+  assert.equal(await lab.isVisible("#apply"), false);
+  await worker.evaluate(() => { globalThis.model = "ready"; });
+  await options.bringToFront();
+  await options.selectOption("#theme", "dark");
+  await lab.waitForSelector("html[data-theme=dark]");
+  await options.check("#opaque");
+  await lab.waitForSelector("html[data-opaque]");
+  await shot(options, "settings");
+  await options.click("#advanced summary");
+  await options.fill("#policy", "{}");
+  assert.equal(await options.isDisabled("#save"), true);
+  await options.reload();
+  await options.uncheck("#opaque");
+  await lab.click("[data-sample=identifiers]");
+  await waitText(lab, "#title", "Identifying details");
+  await shot(lab, "dark");
+  await options.selectOption("#theme", "light");
+});
+
+test("PDF review, conflicts, region history, zoom, verification and export", async () => {
+  await lab.bringToFront();
+  await lab.click("#pdf-tab");
+  const pdf = await PDFDocument.create();
+  const first = pdf.addPage([612, 792]);
+  first.drawText("Sample financial report", { x: 54, y: 730, size: 24 });
+  first.drawText("Contact: finance@example.com", { x: 54, y: 684, size: 15 });
+  first.drawText("Net revenue       $125,000", { x: 54, y: 640, size: 15 });
+  pdf.addPage([612, 792]).drawText("Acme Corp", { x: 54, y: 700, size: 16 });
+  await lab.fill("#pdf-task", "Net revenue");
+  const bytes = await pdf.save();
+  await lab.locator("#pdf-drop").evaluate((el, input) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([new Uint8Array(input)], "sample.pdf", { type: "application/pdf" }));
+    el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  }, [...bytes]);
+  await waitText(lab, "#pdf-status", "2 pages ready");
+  await waitText(lab, "#pdf-next-step", "Confirm your review");
+  assert.ok(await lab.isDisabled("#pdf-export"));
+  await lab.locator("#pdf-next").click();
+  await lab.waitForSelector("#pdf-prev:enabled");
+  assert.equal(await lab.inputValue("#pdf-page"), "1");
+  await lab.getByRole("button", { name: /Find finance/ }).click();
+  await lab.waitForSelector(".pdf-target");
+  assert.equal(await lab.inputValue("#pdf-page"), "0");
+  await lab.click("#pdf-plus");
+  assert.equal(await lab.innerText("#pdf-zoom"), "125%");
+  await lab.click("#pdf-fit");
+  assert.equal(await lab.innerText("#pdf-zoom"), "100%");
+  await lab.selectOption("#pdf-mode", "protect");
+  const stage = lab.locator("#pdf-stage");
+  await stage.focus();
+  for (const key of ["Enter", "ArrowRight", "ArrowDown", "Enter", "Escape"]) await stage.press(key);
+  await lab.click("#pdf-undo");
+  await lab.click("#pdf-redo");
+  await lab.click("#pdf-undo");
+  await lab.locator(".is-substituted").first().scrollIntoViewIfNeeded();
+  const match = await lab.locator(".is-substituted").first().boundingBox();
+  await lab.mouse.move(match.x - 2, match.y - 2);
+  await lab.mouse.down();
+  await lab.mouse.move(match.x + 30, match.y + 12);
+  await lab.mouse.up();
+  await waitText(lab, "#pdf-conflict", "overlaps");
+  await lab.check("#pdf-confirm");
+  assert.ok(await lab.isDisabled("#pdf-export"));
+  await lab.click("#pdf-undo");
+  assert.equal(await lab.isChecked("#pdf-confirm"), false);
+  assert.equal(await lab.innerText("#pdf-conflict"), "");
+  await lab.check("#pdf-confirm");
+  await lab.evaluate(() => { scrollTo(0, 0); document.querySelector("#pdf-viewport").scrollTop = 0; });
+  const viewport = await lab.locator("#pdf-viewport").boundingBox();
+  const controls = await lab.locator(".pdf-export").boundingBox();
+  assert.ok(viewport.y + viewport.height <= controls.y);
+  await shot(lab, "pdf");
+  const downloaded = lab.waitForEvent("download", { timeout: 12000 });
+  await lab.click("#pdf-export");
+  const outcome = await downloaded;
+  assert.equal(outcome.suggestedFilename(), "anonymized-report.pdf");
+  await waitText(lab, "#pdf-status", "Protected text passed verification");
+  await lab.click("#pdf-settings");
+  const blank = await PDFDocument.create();
+  blank.addPage();
+  await lab.setInputFiles("#pdf-file", { name: "scanned.pdf", mimeType: "application/pdf", buffer: Buffer.from(await blank.save()) });
+  await waitText(lab, "#pdf-status", "no searchable text");
+  assert.equal(await lab.isVisible("#pdf-review"), false);
+});
+
+test("site coverage, responsive layout, forced colors and long prompts", async () => {
+  await popup.bringToFront();
+  await popup.reload();
+  await waitText(popup, "#state", "Site not covered");
+  for (const url of ["https://app.clio.com/", "https://app.harvey.ai/"]) {
+    await site.goto(url);
+    await refreshPopup();
+    assert.equal(await popup.isVisible("#pause"), false);
+    await review(secret);
+    await site.keyboard.press("Escape");
+  }
+  await site.setViewportSize({ width: 340, height: 440 });
+  await site.emulateMedia({ forcedColors: "active" });
+  await review(identifiers + " Review these terms.".repeat(200));
+  const rect = await site.locator(panel).boundingBox();
+  assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 340 && rect.y + rect.height <= 440);
+  await site.keyboard.press("Escape");
+  for (const current of [options, lab]) {
+    await current.setViewportSize({ width: 340, height: 640 });
+    assert.ok(await current.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await lab.click("#prompt-tab");
+  await lab.fill("#content", "Review " + "a".repeat(500));
+  await waitText(lab, "#title", "No issues detected");
+  assert.ok(await lab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await shot(lab, "narrow");
+});
+
+test("rich composer, keyboard-only apply and fresh evaluation of edited text", async () => {
+  await site.setViewportSize({ width: 1200, height: 860 });
+  await site.emulateMedia({ forcedColors: "none", colorScheme: "dark" });
+  await options.selectOption("#theme", "system");
+  await site.goto("https://chatgpt.com/");
+  await site.evaluate(() => {
+    const el = document.createElement("div");
+    el.contentEditable = "true";
+    el.setAttribute("role", "textbox");
+    document.querySelector("textarea").replaceWith(el);
+    document.querySelector("form").onsubmit = event => { event.preventDefault(); sent.push(el.innerText); };
+    document.body.style.cssText = "background:#18191b; color:white";
+  });
+  const rich = site.getByRole("textbox");
+  await rich.fill(identifiers);
+  await rich.press("Enter");
+  await site.locator(panel + "[data-theme=dark]").waitFor();
+  await site.keyboard.press("Enter");
+  await closed();
+  assert.doesNotMatch(await rich.innerText(), /Jordan/);
+  assert.deepEqual(await sent(), []);
+  await rich.fill(secret);
+  await rich.press("Enter");
+  await site.locator(panel).waitFor();
+  assert.equal(await overlayButton("More options", false), false);
+  await site.keyboard.press("Escape");
+  await closed();
+  assert.deepEqual(await sent(), []);
+  await rich.fill("Summarize this public filing.");
+  await rich.press("Enter");
+  await site.waitForFunction(() => window.sent.length === 1);
+  assert.deepEqual(await sent(), ["Summarize this public filing."]);
+});
