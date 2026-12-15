@@ -16,6 +16,7 @@ await build({
   outdir: "dist",
   format: "iife",
   platform: "browser",
+  loader: { ".css": "text" },
   target: ["chrome120", "edge120"],
   sourcemap: true,
 });
