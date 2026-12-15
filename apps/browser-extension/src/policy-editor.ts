@@ -1,6 +1,6 @@
 import type { Policy } from "@confidentiality-guard/policy-engine";
 
-const decision = (value: unknown) => ["allow", "warn", "block"].includes(String(value)) && typeof value === "string";
+const decision = (value: unknown) => typeof value === "string" && ["allow", "warn", "block"].includes(value);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string" && !!entry.trim());
 const kinds = ["attorney_client", "confidential_marker", "credit_card", "email_address", "financial_account",
   "government_id", "health_information", "legal_matter", "private_key", "secret_token"];

@@ -66,7 +66,7 @@ function empty(text: string) {
 function showRevision(text: string, generated = false) {
   revision = text;
   preview.classList.remove("empty");
-  renderRevision(preview, editor.value, text);
+  renderRevision(preview, editor.value, text, generated ? undefined : evaluation);
   apply.hidden = false;
   copy.disabled = false;
   anonymize.hidden = true;

@@ -56,6 +56,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   policyPromise = undefined;
   void loadPolicy().catch(() => undefined);
 });
+
 const readEditable = (target: EventTarget | null): string => {
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target.value;
   if (target instanceof HTMLElement && target.isContentEditable) return target.innerText;
@@ -63,6 +64,7 @@ const readEditable = (target: EventTarget | null): string => {
 };
 
 const findEditable = (target: EventTarget | null): Editable | null => {
+  if (target instanceof HTMLInputElement && !["text", "search", "url", "email", "tel"].includes(target.type)) return null;
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target;
   if (!(target instanceof Element)) return null;
   return target.closest<HTMLElement>("[contenteditable='true']");
@@ -77,7 +79,9 @@ const createFocusRestorer = (editable: Editable): (() => void) => {
     const end = editable.selectionEnd ?? start;
     return () => {
       editable.focus({ preventScroll: true });
-      editable.setSelectionRange(Math.min(start, editable.value.length), Math.min(end, editable.value.length));
+      if (editable.selectionStart !== null) {
+        editable.setSelectionRange(Math.min(start, editable.value.length), Math.min(end, editable.value.length));
+      }
     };
   }
 
@@ -106,7 +110,7 @@ const replaceEditable = (editable: Editable, text: string): void => {
     const prototype = editable instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(editable, text);
     editable.focus({ preventScroll: true });
-    editable.setSelectionRange(text.length, text.length);
+    if (editable.selectionStart !== null) editable.setSelectionRange(text.length, text.length);
   } else {
     editable.focus({ preventScroll: true });
     const selection = window.getSelection();

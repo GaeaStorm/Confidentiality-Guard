@@ -156,15 +156,18 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
       actions.append(el);
       return el;
     }
-    function offer(text: string, label: string, generated = false) {
+    function offer(text: string, label: string, mode: "single" | "anonymize" | "generalize" = "single") {
       get("#label").textContent = label;
       preview.hidden = false;
       // Avoid constructing thousands of highlights for an entire attachment.
       if (file && text.length > 16000) preview.textContent = text;
-      else renderRevision(preview, source, text);
+      else renderRevision(preview, source, text, mode === "generalize" ? undefined : evaluation);
       const apply = file ? "Attach revised copy" : decision === "block" ? "Remove sensitive details" : "Apply changes";
       button(apply, true, () => finish({ action: "apply", replacement: text }));
-      if (generated) button("Back to options", false, choices);
+      if (mode !== "single") button("Back to options", false, () => {
+        choices();
+        get(".primary").focus();
+      });
     }
     function choices() {
       actions.replaceChildren();
@@ -184,12 +187,12 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
             return;
           }
           actions.replaceChildren();
-          offer(result.text, "Suggested rewrite · Check facts and deadlines", true);
+          offer(result.text, "Suggested rewrite · Check facts and deadlines", "generalize");
           preview.focus();
         });
         if (changes) button("Preview anonymized details", false, () => {
           actions.replaceChildren();
-          offer(protection.sanitizedText, count, true);
+          offer(protection.sanitizedText, count, "anonymize");
           preview.focus();
         });
       } else if (changes && protection.sanitizedText !== source) {

@@ -37,8 +37,19 @@ export function describeReview({ decision, protection, policy }: GuardEvaluation
               : "Review identifying details before sharing this content.";
       return { title: "This matter may be identifiable", reason, count, changes };
     }
-    case "sanitize":
-      return { title: "Identifying details found", reason: "Review the highlighted replacements before sharing.", count, changes };
+    case "sanitize": {
+      const names: Record<string, string> = {
+        person: "name", client: "client name", witness: "witness name", government_id: "government ID",
+        phone: "phone number", email: "email address", organization: "organization name",
+      };
+      const categories = new Set(protection.scrub.report.transformations.map(({ kind }) => names[kind] ?? kind.replaceAll("_", " ")));
+      const labels = new Intl.ListFormat("en").format([...categories].slice(0, 3)
+        .map(label => (/^[aeiou]/i.test(label) ? "an " : "a ") + label));
+      const reason = categories.size > 3
+        ? `Review replacements for ${categories.size} kinds of identifying details.`
+        : `Guard found ${labels}. Check the replacements before sharing.`;
+      return { title: "Identifying details found", reason, count, changes };
+    }
     case "allow":
       return { title: "No issues detected", reason: "Check the context yourself before sending.", changes: 0, count: "" };
   }
@@ -57,9 +68,24 @@ export function renderReasons(element: HTMLElement, evaluation: GuardEvaluation)
   }));
 }
 
-// Bounded lookahead keeps the word comparison linear even on long legal drafts.
-export function renderRevision(element: HTMLElement, original: string, revision: string) {
+export function renderRevision(element: HTMLElement, original: string, revision: string, evaluation?: GuardEvaluation) {
   element.replaceChildren();
+  // A deterministic replacement is one highlight, including any punctuation.
+  const tokens = evaluation?.protection.scrub.report.transformations.map(item => item.placeholder);
+  if (tokens?.length && tokens.length <= 150) {
+    const escaped = tokens.sort((a, b) => b.length - a.length).map(token => token.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&"));
+    const pattern = new RegExp(`(${escaped.join("|")})`, "gu");
+    const fragment = document.createDocumentFragment();
+    revision.split(pattern).forEach((part, index) => {
+      const node = index % 2 ? document.createElement("mark") : document.createTextNode("");
+      node.textContent = part;
+      fragment.append(node);
+    });
+    element.append(fragment);
+    return;
+  }
+  // A local rewrite can also change ordinary words. Use bounded lookahead to
+  // avoid quadratic comparisons on long legal drafts.
   const words = (value: string) => value.match(/\s+|<[^<>\n]{1,50}>|[\p{L}\p{N}_]+|[^\s]/gu) ?? [];
   const before = words(original);
   const after = words(revision);

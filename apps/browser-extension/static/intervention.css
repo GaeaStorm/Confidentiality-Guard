@@ -5,7 +5,7 @@
 :host([data-mini]) { width: auto; }
 .card {
   display: flex; flex-direction: column; overflow: hidden; max-height: calc(100dvh - 24px);
-  background: color-mix(in srgb, var(--paper) 56%, var(--glass));
+  --glass: color-mix(in srgb, var(--paper) 91%, transparent);
   box-shadow: 0 16px 60px #071d2d36, 0 2px 10px #071d2d17, inset 0 1px var(--rim);
   animation: reveal .18s ease-out;
 }
@@ -34,4 +34,10 @@ details { margin-top: 12px; }
 #restore { width: 48px; height: 48px; background: var(--control); color: var(--on-control); padding: 11px; border-radius: 50%; }
 #restore .icon { width: 26px; height: 26px; }
 .notice { padding: 10px 14px; font-size: 14px; background: var(--paper); }
-.notice .icon { flex: none; }
+.notice .icon, .notice button { flex: none; }
+@media (max-width: 360px) {
+  header, .drag { gap: 3px; }
+  .drag { font-size: 13px; }
+  .content { padding: 13px; }
+  .footer button { padding-inline: 5px; }
+}
