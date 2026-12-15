@@ -1,6 +1,7 @@
 export interface Appearance {
   theme: "system" | "light" | "dark";
   opaque: boolean;
+  showLens?: boolean;
 }
 
 export const defaults: Appearance = { theme: "system", opaque: false };
@@ -12,6 +13,7 @@ export function bindAppearance(root = document.documentElement, signal?: AbortSi
     root.dataset.appearance = current.theme;
     root.dataset.theme = current.theme === "system" ? (system.matches ? "dark" : "light") : current.theme;
     root.toggleAttribute("data-opaque", current.opaque);
+    root.toggleAttribute("data-hide-lens", current.showLens === false);
   };
   const update = (value?: Appearance) => {
     current = value ?? defaults;

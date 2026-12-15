@@ -5,7 +5,8 @@ import type { Response } from "./messages";
 import { bindPlaygroundPdf } from "./playground-pdf";
 import { bindAppearance } from "./appearance";
 import { icon, mountIcons } from "./icons";
-import { describeReview, renderReasons, renderRevision } from "./review";
+import { describeReview, renderReasons } from "./review";
+import { mountRevision, renderRisk } from "./revision-controls";
 
 bindAppearance();
 mountIcons();
@@ -20,7 +21,7 @@ const hosts: Record<string, string> = {
 const samples: Record<string, string> = {
   clean: "Summarize the public filing and list its major headings.",
   cities: "Review the attached report covering 23 interviews in Warsaw, Prague, Budapest and Vienna concerning an employee whistleblower allegation. Advise counsel on the seven-day deadline for the internal investigation.",
-  identifiers: "Witness Jordan Rivera can be reached at (212) 555-0198. SSN 123-45-6789.",
+  identifiers: "Witness Jordan Rivera can be reached at (212) 555-0198. SSN 123-45-6789. Draft a follow-up about the seven-day deadline.",
   narrative: "Review the attached questionnaire please. It poses 14 questions to offshore offices in Bermuda, Jersey, Guernsey, the Cayman Islands, the British Virgin Islands and the Isle of Man. We are an Irish company. Can we conduct management activities locally without incurring taxation? Prepare a legal risk assessment of the proposed offshore structure.",
   paraphrase: "Please assess whether our business can direct its affairs from those island offices without a local tax charge.",
   secret: "Synthetic private key marker: -----BEGIN PRIVATE KEY-----",
@@ -41,6 +42,8 @@ const clear = get<HTMLButtonElement>("clear");
 let evaluation: GuardEvaluation | undefined;
 let previous: string | undefined;
 let revision = "";
+let controls: ReturnType<typeof mountRevision> | undefined;
+let revisionLocked = false;
 let sequence = 0;
 let timer: ReturnType<typeof setTimeout>;
 
@@ -67,9 +70,14 @@ function empty(text: string) {
 function showRevision(text: string, generated = false) {
   revision = text;
   preview.classList.remove("empty");
-  renderRevision(preview, editor.value, text, generated ? undefined : evaluation);
+  controls?.dispose();
+  controls = mountRevision(preview, get("revision-tools"), editor.value, text, generated ? undefined : evaluation,
+    (value, locked) => {
+      revision = value;
+      revisionLocked = locked;
+      apply.disabled = copy.disabled = locked || generalize.disabled;
+    });
   apply.hidden = false;
-  copy.disabled = false;
   anonymize.hidden = true;
   generalize.classList.remove("primary");
   feedback.textContent = generated ? "Check the facts, deadlines and legal meaning before applying." : "";
@@ -94,6 +102,7 @@ async function inspect(version: number) {
     generalize.hidden = !flagged;
     anonymize.hidden = !flagged || !changes;
     if (flagged) {
+      renderRisk(get("risk"), result, editor.value);
       empty("Generalize specific facts with the local model.");
       if (changes) feedback.textContent = "Anonymize replaces identifiers only. The combination of facts may still identify the matter.";
     } else if (changes && result.protection.sanitizedText !== editor.value) {
@@ -110,7 +119,12 @@ async function inspect(version: number) {
 function schedule(delay = 180) {
   const version = ++sequence;
   clearTimeout(timer);
+  controls?.dispose();
+  controls = undefined;
+  revisionLocked = false;
+  get("risk").hidden = true;
   evaluation = undefined;
+  get("revision-tools").inert = preview.inert = false;
   apply.disabled = anonymize.disabled = false;
   revision = feedback.textContent = "";
   feedback.dataset.error = "false";
@@ -132,6 +146,13 @@ function schedule(delay = 180) {
   timer = setTimeout(() => void inspect(version), delay);
 }
 
+get("prompt-workspace").addEventListener("keydown", event => {
+  if (event.key === "Escape" && controls?.escape()) event.preventDefault();
+  if (event.key === "Enter" && !event.isComposing && !controls?.editing && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    if (!event.repeat && !apply.hidden) apply.click();
+  }
+});
 editor.oninput = () => { previous = undefined; schedule(); };
 destination.onchange = () => schedule(0);
 chrome.storage.onChanged.addListener(changes => { if (changes.policy) schedule(0); });
@@ -150,13 +171,16 @@ anonymize.onclick = () => {
 generalize.onclick = async () => {
   const version = sequence;
   const source = editor.value;
-  generalize.disabled = anonymize.disabled = apply.disabled = true;
+  generalize.disabled = anonymize.disabled = apply.disabled = copy.disabled = true;
+  get("revision-tools").inert = preview.inert = true;
   generalize.textContent = "Generalizing…";
   feedback.dataset.error = "false";
   feedback.textContent = "Generating and checking a rewrite on this device…";
   const result = await suggestGeneralizedPrompt(source);
   if (version !== sequence || source !== editor.value) return;
-  generalize.disabled = anonymize.disabled = apply.disabled = false;
+  generalize.disabled = anonymize.disabled = false;
+  apply.disabled = copy.disabled = !revision || revisionLocked;
+  get("revision-tools").inert = preview.inert = false;
   generalize.textContent = "Try again";
   if (result.status !== "ready" || !result.text || result.text === source) {
     feedback.dataset.error = "true";

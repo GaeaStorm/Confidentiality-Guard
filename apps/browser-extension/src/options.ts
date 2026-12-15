@@ -11,6 +11,7 @@ const save = get<HTMLButtonElement>("save");
 const handling = get<HTMLFieldSetElement>("handling");
 const radios = Array.from(handling.querySelectorAll("input"));
 const theme = get<HTMLSelectElement>("theme");
+const showLens = get<HTMLInputElement>("show-lens");
 const opaque = get<HTMLInputElement>("opaque");
 const status = get("status");
 let managed = true;
@@ -20,10 +21,11 @@ bindModelLauncher();
 bindAppearance(document.documentElement, undefined, value => {
   theme.value = value.theme;
   opaque.checked = value.opaque;
+  showLens.checked = value.showLens !== false;
 });
 
-theme.onchange = opaque.onchange = async () => {
-  const appearance: Appearance = { theme: theme.value as Appearance["theme"], opaque: opaque.checked };
+theme.onchange = opaque.onchange = showLens.onchange = async () => {
+  const appearance: Appearance = { theme: theme.value as Appearance["theme"], opaque: opaque.checked, showLens: showLens.checked };
   try {
     await chrome.storage.local.set({ appearance });
     get("appearance").textContent = "Appearance saved on this device.";

@@ -1,6 +1,6 @@
-import theme from "../static/theme.css";
-import styles from "../static/intervention.css";
-import { bindAppearance } from "./appearance";
+import { mountRevision, renderRisk } from "./revision-controls";
+import { showProcessing } from "./processing";
+import { panel, positionPanel, setReviewOpen } from "./surface";
 import { brand, icon } from "./icons";
 import type { GuardEvaluation } from "./guard";
 import { suggestGeneralizedPrompt } from "./local-generalizer";
@@ -8,17 +8,6 @@ import { describeReview, renderReasons, renderRevision } from "./review";
 
 type Result = { action: "cancel" | "override" } | { action: "apply"; replacement: string };
 type Context = "paste" | "send" | "file" | "pdf";
-
-function panel(signal: AbortSignal, id: string, template: string) {
-  const host = document.createElement("div");
-  host.id = id;
-  const root = host.attachShadow({ mode: "closed" });
-  root.innerHTML = `<style>:host{all:initial}${theme}${styles}</style>${template}`;
-  bindAppearance(host, signal);
-  document.documentElement.append(host);
-  signal.addEventListener("abort", () => host.remove(), { once: true });
-  return { host, root };
-}
 
 export function notice(text: string, action = "Dismiss", onClick?: () => void) {
   const lifetime = new AbortController();
@@ -31,62 +20,6 @@ export function notice(text: string, action = "Dismiss", onClick?: () => void) {
   button.textContent = action;
   button.onclick = () => { lifetime.abort(); onClick?.(); };
   return () => lifetime.abort();
-}
-
-function positionPanel(host: HTMLElement, handle: HTMLElement, anchor: HTMLElement, signal: AbortSignal, control?: HTMLElement) {
-  const selection = window.getSelection();
-  const range = selection?.rangeCount && anchor.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : undefined;
-  let drag: { id: number; x: number; y: number } | undefined;
-  let manual = false;
-  function move(x: number, y: number) {
-    host.style.left = `${Math.max(12, Math.min(x, innerWidth - host.offsetWidth - 12))}px`;
-    host.style.top = `${Math.max(12, Math.min(y, innerHeight - host.offsetHeight - 12))}px`;
-    host.style.right = host.style.bottom = "auto";
-  }
-  // Frame the editor and its toolbar as a unit, leaving the draft visible.
-  let container = anchor.closest("form, [data-testid='composer'], [data-testid='chat-input-container']");
-  if (!container && control) {
-    // The nearest ancestor shared with the send button includes the editor's padding.
-    container = anchor.parentElement;
-    while (container && !container.contains(control)) container = container.parentElement;
-  }
-  function place() {
-    if (signal.aborted) return;
-    if (!anchor.isConnected) return dismissReview();
-    if (manual) return move(host.offsetLeft, host.offsetTop);
-    const area = container?.getBoundingClientRect();
-    const rect = area?.height && area.height <= innerHeight * .55 ? area : anchor.getBoundingClientRect();
-    const w = host.offsetWidth, h = host.offsetHeight;
-    if (!rect.width || !rect.height) return move(innerWidth - w - 12, innerHeight - h - 12);
-    const x = rect.left + (rect.width - w) / 2;
-    if (rect.top >= h + 24) return move(x, rect.top - h - 12);
-    if (innerHeight - rect.bottom >= h + 24) return move(x, rect.bottom + 12);
-    if (innerWidth - rect.right >= w + 24) return move(rect.right + 12, rect.top);
-    if (rect.left >= w + 24) return move(rect.left - w - 12, rect.top);
-    const focus = range?.getBoundingClientRect();
-    const y = focus?.height ? focus.top : rect.top + rect.height / 2;
-    move(x, y > innerHeight / 2 ? 12 : innerHeight - h - 12);
-  }
-  handle.onpointerdown = event => {
-    if (event.button !== 0 || drag) return;
-    drag = { id: event.pointerId, x: event.clientX - host.offsetLeft, y: event.clientY - host.offsetTop };
-    handle.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  };
-  handle.onpointermove = event => {
-    if (drag?.id !== event.pointerId) return;
-    manual = true;
-    move(event.clientX - drag.x, event.clientY - drag.y);
-  };
-  handle.onlostpointercapture = () => { drag = undefined; };
-  const observer = new ResizeObserver(place);
-  observer.observe(host);
-  observer.observe(anchor);
-  if (container) observer.observe(container);
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
-  window.addEventListener("resize", place, { signal });
-  window.addEventListener("scroll", place, { signal, capture: true });
-  place();
 }
 
 let dismiss: (() => void) | undefined;
@@ -110,7 +43,7 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
         <header>
           <div class="drag" title="Drag to move">
             <span class="brand">${brand}</span>
-            <span class="device">${icon("lock")}On device</span>
+            <button class="device" aria-label="Privacy and processing" aria-controls="processing" aria-expanded="false" title="Privacy and processing">${icon("lock")}<span>On device</span></button>
             ${icon("grip")}
           </div>
           <button id="details" aria-label="Review details" title="Review details" aria-expanded="false" aria-controls="findings">${icon("info")}</button>
@@ -119,9 +52,12 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
         </header>
         <div class="content">
           <h2 id="title" aria-live="polite"></h2>
+          <div id="processing" class="processing-body" hidden></div>
           <p id="reason"></p>
+          <div class="risk-list" hidden></div>
           ${context === "pdf" ? "<p>The revised attachment will be a text-only PDF. Use PDF review in the workspace to keep the page layout.</p>" : ""}
           <div class="preview" tabindex="0" aria-label="Suggested revision" hidden></div>
+          <div class="revision-tools" hidden></div>
           <div id="findings" hidden><ul></ul></div>
           <p id="feedback" role="status"></p>
           <div id="override" hidden><p></p><button></button></div>
@@ -140,6 +76,20 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
     const feedback = get("#feedback");
     const more = get("#more");
     const details = get("#details");
+    const device = get(".device");
+    const processing = get("#processing");
+    const risk = get(".risk-list");
+    let controls: ReturnType<typeof mountRevision> | undefined;
+    function toggleProcessing(value: boolean) {
+      processing.hidden = !value;
+      device.setAttribute("aria-expanded", String(value));
+      if (value) {
+        closeOptions();
+        showProcessing(processing);
+        get(".content").scrollTop = 0;
+      }
+    }
+    device.onclick = () => toggleProcessing(processing.hidden);
     const primary = () => actions.querySelector<HTMLButtonElement>(".primary");
     const closeOptions = () => {
       get("#override").hidden = true;
@@ -148,6 +98,7 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
     get("#restore span").textContent = decision === "sanitize" ? count : decision === "block" ? "Sending blocked" : "Review draft";
     renderReasons(get("ul"), evaluation);
     details.onclick = () => {
+      toggleProcessing(false);
       closeOptions();
       const findings = get("#findings");
       findings.hidden = !findings.hidden;
@@ -156,7 +107,9 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
     };
     const finish = (result: Result) => {
       if (signal.aborted) return;
+      controls?.dispose();
       lifetime.abort();
+      setReviewOpen(false);
       dismiss = undefined;
       resolve(result);
     };
@@ -165,6 +118,8 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
     get("#close").onclick = get("#edit").onclick = cancel;
     const mini = (value: boolean) => {
       closeOptions();
+      toggleProcessing(false);
+      controls?.escape();
       host.toggleAttribute("data-mini", value);
       get("section").hidden = value;
       get("#restore").hidden = !value;
@@ -178,17 +133,19 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (!get("#override").hidden) { closeOptions(); more.focus(); }
+        if (!processing.hidden) { toggleProcessing(false); device.focus(); }
+        else if (controls?.escape()) return;
+        else if (!get("#override").hidden) { closeOptions(); more.focus(); }
         else if (!get("#findings").hidden) { details.click(); details.focus(); }
         else cancel();
         return;
       }
       // Keep the shortcut inside our review. Never invoke a send or an override.
-      if (event.target !== host || host.hasAttribute("data-mini") || event.isComposing) return;
+      if (event.target !== host || host.hasAttribute("data-mini") || event.isComposing || controls?.editing) return;
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (!event.repeat && get("#override").hidden) primary()?.click();
+        if (!event.repeat && get("#override").hidden && processing.hidden) primary()?.click();
       }
     }, { signal, capture: true });
     anchor.addEventListener("input", () => finish({ action: "cancel" }), { signal });
@@ -212,6 +169,10 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
     }
 
     function resetView() {
+      controls?.dispose();
+      controls = undefined;
+      risk.hidden = true;
+      toggleProcessing(false);
       closeOptions();
       get("#findings").hidden = true;
       details.setAttribute("aria-expanded", "false");
@@ -235,10 +196,19 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
         }, "Back");
       }
       preview.hidden = false;
-      if (file && text.length > 16000) preview.textContent = text;
-      else renderRevision(preview, source, text, mode === "generalize" ? undefined : evaluation);
       const apply = file ? "Attach revised copy" : decision === "block" ? "Remove details" : "Apply changes";
-      button(apply, true, () => finish({ action: "apply", replacement: text }));
+      let replacement = text;
+      const accept = button(apply, true, () => finish({ action: "apply", replacement }));
+      if (file) {
+        if (text.length > 16000) preview.textContent = text;
+        else renderRevision(preview, source, text, evaluation);
+      } else {
+        controls = mountRevision(preview, get(".revision-tools"), source, text,
+          mode === "generalize" ? undefined : evaluation, (value, locked) => {
+            replacement = value;
+            accept.disabled = locked;
+          });
+      }
       if (mode !== "single" && !host.hasAttribute("data-mini")) preview.focus({ preventScroll: true });
     }
 
@@ -249,6 +219,7 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
       explanation.textContent = reason;
       explanation.hidden = decision === "sanitize";
       if (decision === "flag" && !file) {
+        renderRisk(risk, evaluation, source);
         if (changes) button("Anonymize details", false, () => offer(protection.sanitizedText, "anonymize"), "Anonymize");
         const generalize = button("Generalize details", true, async () => {
           generalize.disabled = true;
@@ -278,6 +249,7 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
         section.hidden = !section.hidden;
         more.setAttribute("aria-expanded", String(!section.hidden));
         if (!section.hidden) {
+          toggleProcessing(false);
           get("#findings").hidden = true;
           details.setAttribute("aria-expanded", "false");
           section.scrollIntoView({ block: "nearest" });
@@ -290,7 +262,8 @@ export function showReview(evaluation: GuardEvaluation, source: string, anchor: 
       proceed.textContent = file ? "Attach original once" : "Send original once";
       proceed.onclick = () => finish({ action: "override" });
     }
-    positionPanel(host, get(".drag"), anchor, signal, control);
-    (primary() ?? get("#edit")).focus({ preventScroll: true });
+    setReviewOpen(true);
+    positionPanel(host, get(".drag"), anchor, signal, dismissReview, control);
+    (primary()?.disabled ? preview : primary() ?? get("#edit")).focus({ preventScroll: true });
   });
 }

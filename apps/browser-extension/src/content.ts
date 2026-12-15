@@ -2,6 +2,7 @@ import type { Policy } from "@confidentiality-guard/policy-engine";
 import { parseLocalDocument } from "./document-scrubber";
 import { evaluateGuard, type GuardEvaluation } from "./guard";
 import { dismissReview, notice, showReview } from "./intervention";
+import { createLens } from "./living-lens";
 import type { AuditEvent, Message, Response, TabMessage, TabStatus } from "./messages";
 import { serviceFromHost } from "./review";
 
@@ -12,18 +13,37 @@ const send = (message: Message): Promise<Response> => chrome.runtime.sendMessage
 
 let policyPromise: Promise<Policy> | undefined;
 let generation = 0;
-const loadPolicy = () => policyPromise ??= send({ type: "GET_POLICY" }).then(response => {
-  if (!response.ok || !("policy" in response)) throw new Error("Unable to load policy");
-  return response.policy;
-}).catch(error => { policyPromise = undefined; throw error; });
+function loadPolicy(): Promise<Policy> {
+  if (policyPromise) return policyPromise;
+  const pending: Promise<Policy> = send({ type: "GET_POLICY" }).then(response => {
+    if (!response.ok || !("policy" in response)) throw new Error("Unable to load policy");
+    if (policyPromise === pending) lens?.ready(true);
+    return response.policy;
+  }).catch(error => {
+    if (policyPromise === pending) {
+      policyPromise = undefined;
+      lens?.ready(false);
+    }
+    throw error;
+  });
+  policyPromise = pending;
+  return pending;
+}
+
+function invalidateReview() {
+  generation++;
+  dismissReview();
+  clearUndo();
+  lens?.idle();
+}
 
 // Both chat sites can switch conversations without reloading the tab.
 let conversation = location.pathname;
 function onConversationChange() {
   if (conversation === location.pathname) return;
   conversation = location.pathname;
-  generation++;
-  dismissReview();
+  invalidateReview();
+  scheduleBinding();
 }
 (window as Window & { navigation?: EventTarget }).navigation?.addEventListener("currententrychange", onConversationChange);
 window.addEventListener("popstate", onConversationChange);
@@ -32,9 +52,9 @@ let personal = false;
 let removeReminder: (() => void) | undefined;
 function setPersonal(enabled: boolean) {
   if (enabled === personal) return;
-  generation++;
-  dismissReview();
+  invalidateReview();
   personal = enabled;
+  lens?.personal(enabled);
   removeReminder?.();
   removeReminder = enabled
     ? notice("Personal mode · Warnings paused. Blocks still apply.", "Resume", () => setPersonal(false))
@@ -58,13 +78,12 @@ chrome.runtime.onMessage.addListener((message: TabMessage, sender, respond: (sta
 const requiresIntervention = (evaluation: GuardEvaluation) =>
   evaluation.decision !== "allow" && !(personal && evaluation.canOverride);
 
-void loadPolicy().catch(() => undefined);
 chrome.storage.onChanged.addListener((changes, area) => {
   if ((area !== "local" && area !== "managed") || !changes.policy) return;
-  generation++;
-  dismissReview();
-  setPersonal(false);
+  if (personal) setPersonal(false);
+  else invalidateReview();
   policyPromise = undefined;
+  lens?.ready(false);
   void loadPolicy().catch(() => undefined);
 });
 
@@ -88,8 +107,8 @@ const findEditable = (target: EventTarget | null): Editable | null => {
   return target.closest<HTMLElement>(richSelector);
 };
 
-function isSendControl(button: HTMLElement) {
-  if (button.matches(':disabled,[aria-disabled="true"]')) return false;
+function isSendControl(button: HTMLElement, includeDisabled = false) {
+  if (!includeDisabled && button.matches(':disabled,[aria-disabled="true"]')) return false;
   const labels = [button.getAttribute("aria-label"), button.title, button.textContent];
   if (!isChatSite) return /\b(send|submit|ask)\b/i.test(labels.join(" "));
   if (button.matches('[data-testid="send-button"],[data-testid="send-message-button"]')) return true;
@@ -124,13 +143,78 @@ function nearby<T>(origin: HTMLElement, find: (scope: HTMLElement) => T | undefi
   }
 }
 
-function sendFor(editable: Editable) {
+function sendFor(editable: Editable, includeDisabled = false) {
   return nearby(editable, scope => Array.from(scope.querySelectorAll<HTMLElement>(buttonSelector)).find(button => {
     if (!isChatSite) return button.matches("button[type='submit']") || isSendControl(button);
     // A search box and composer may share an ancestor. Only use a control
     // whose own nearest composer is the editor that received Enter.
-    return isSendControl(button) && visible(button) && nearby(button, editorIn) === editable;
+    return isSendControl(button, includeDisabled) && visible(button) && nearby(button, editorIn) === editable;
   }));
+}
+
+// Pair the lens with the same editor and send control used for review. A
+// disabled send button still anchors an empty draft, but cannot trigger a send.
+const composerSelector = `textarea,${richSelector}`;
+let lensEditor: Editable | null = null;
+let lensControl: HTMLElement | undefined;
+let bindingFrame = 0;
+
+function bindComposer() {
+  if (!lens) return;
+  const focused = findEditable(document.activeElement);
+  const candidates = Array.from(document.querySelectorAll<Editable>(composerSelector));
+  if (focused?.matches(composerSelector)) candidates.unshift(focused);
+  let editor: Editable | null = null;
+  let control: HTMLElement | undefined;
+  for (const candidate of candidates) {
+    if (!visible(candidate) || inSearch(candidate) || candidate.matches(":disabled,[readonly]")) continue;
+    const label = ["aria-label", "placeholder", "data-placeholder"].map(attr => candidate.getAttribute(attr)).join(" ");
+    if (/\b(search|feedback|rename|title)\b/i.test(label) || candidate.closest('nav, [role="search"], [aria-label*="feedback" i]')) continue;
+    const button = sendFor(candidate, true);
+    const recognized = candidate.closest(chatInput) || /\b(message|prompt|chatgpt|claude|reply)\b/i.test(label);
+    if (!recognized && !button) continue;
+    editor = candidate;
+    control = button;
+    if (recognized || candidate === focused) break;
+  }
+  if (editor === lensEditor && control === lensControl) return;
+  if (editor !== lensEditor) clearUndo();
+  lensEditor = editor;
+  lensControl = control;
+  lens.connect(editor, control);
+}
+
+function scheduleBinding() {
+  if (!lens || bindingFrame) return;
+  bindingFrame = requestAnimationFrame(() => {
+    bindingFrame = 0;
+    bindComposer();
+  });
+}
+
+function watchComposer() {
+  const relevant = `${composerSelector},${buttonSelector}`;
+  const observer = new MutationObserver(records => {
+    if (bindingFrame) return;
+    if ((lensEditor && !lensEditor.isConnected) || (lensControl && !lensControl.isConnected)) return scheduleBinding();
+    for (const record of records) {
+      if (record.type === "attributes" && record.target instanceof Element) {
+        if (record.target.contains(lensEditor) || record.target.contains(lensControl ?? null)
+            || record.target.matches(relevant) || record.target.querySelector(composerSelector)) return scheduleBinding();
+      }
+      // Ignore streaming text, editor keystrokes and the lens's own shadow tree.
+      for (const node of Array.from(record.addedNodes)) {
+        if (node instanceof Element && (node.matches(relevant) || node.querySelector(relevant))) return scheduleBinding();
+      }
+    }
+  });
+  observer.observe(document, {
+    subtree: true, childList: true,
+    attributeFilter: ["contenteditable", "hidden", "inert", "aria-hidden", "aria-label", "readonly", "data-testid"],
+  });
+  document.addEventListener("focusin", scheduleBinding);
+  window.addEventListener("resize", scheduleBinding);
+  scheduleBinding();
 }
 
 const createFocusRestorer = (editable: Editable): (() => void) => {
@@ -186,6 +270,29 @@ const replaceEditable = (editable: Editable, text: string): void => {
   editable.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText", data: text }));
 };
 
+let undoEditor: Editable | undefined;
+function clearUndo() {
+  if (!undoEditor) return;
+  undoEditor = undefined;
+  lens?.clear();
+}
+
+// Only the short-lived callback holds the old draft. No source text is sent
+// through extension messaging, written into the lens DOM, or saved to storage.
+function offerUndo(editable: Editable, original: string, revised: string, version: number, path: string) {
+  if (!lens || lensEditor !== editable || !editable.isConnected || generation !== version) return;
+  const applied = readEditable(editable);
+  if (applied !== revised || applied === original) return;
+  undoEditor = editable;
+  lens.applied(() => {
+    if (undoEditor !== editable || lensEditor !== editable || version !== generation || path !== location.pathname) return false;
+    undoEditor = undefined;
+    if (!editable.isConnected || !visible(editable) || editable.matches(":disabled,[readonly]") || readEditable(editable) !== applied) return false;
+    replaceEditable(editable, original);
+    return readEditable(editable) === original;
+  });
+}
+
 const createAuditEvent = (evaluation: GuardEvaluation, source: ScanSource): AuditEvent => ({
   id: crypto.randomUUID(),
   timestamp: new Date().toISOString(),
@@ -236,6 +343,9 @@ async function reviewDraft(editable: Editable, source: Exclude<ScanSource, "file
   if (!original.trim()) return;
   const version = ++generation;
   dismissReview();
+  clearUndo();
+  if (lensEditor !== editable) bindComposer();
+  if (lensEditor === editable) lens?.busy();
   const path = location.pathname;
   const current = () => version === generation && editable.isConnected && readEditable(editable) === original && path === location.pathname;
   try {
@@ -249,10 +359,15 @@ async function reviewDraft(editable: Editable, source: Exclude<ScanSource, "file
     const result = await showReview(evaluation, original, editable, source === "paste" ? "paste" : "send",
       createFocusRestorer(editable), control);
     if (!current()) return;
-    if (result.action === "apply") replaceEditable(editable, result.replacement);
+    if (result.action === "apply") {
+      replaceEditable(editable, result.replacement);
+      offerUndo(editable, original, result.replacement, version, path);
+    }
     if (source !== "paste" && result.action === "override" && evaluation.canOverride) resumeSend(editable, button);
   } catch {
     if (current()) reportError();
+  } finally {
+    if (generation === version && !undoEditor) lens?.idle();
   }
 }
 
@@ -304,6 +419,8 @@ document.addEventListener("change", event => {
   event.stopImmediatePropagation();
   const version = ++generation;
   dismissReview();
+  clearUndo();
+  lens?.busy();
   void (async () => {
     const transfer = new DataTransfer();
     const current = () => version === generation && input.files === selection && input.isConnected;
@@ -335,6 +452,19 @@ document.addEventListener("change", event => {
     } finally {
       replayFile = undefined;
       if (input.files === selection) input.value = "";
+      if (generation === version) lens?.idle();
     }
   })();
 }, true);
+
+const lens = isChatSite ? createLens() : undefined;
+if (lens) {
+  const discardOnEdit = (event: Event) => {
+    if (undoEditor && event.target instanceof Node && undoEditor.contains(event.target)) clearUndo();
+  };
+  document.addEventListener("input", discardOnEdit, true);
+  document.addEventListener("change", discardOnEdit, true);
+  window.addEventListener("pagehide", invalidateReview);
+  watchComposer();
+}
+void loadPolicy().catch(() => undefined);

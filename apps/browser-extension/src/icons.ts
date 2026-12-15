@@ -4,6 +4,8 @@ import lens from "../static/lens.svg";
 export const brand = `${lens}<span class="wordmark"><span>Local</span> <span>Lens</span></span>`;
 
 const paths = {
+  compare: "M12 3v18m-4-15H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3m8-12h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3",
+  edit: "m14 5 5 5M4 21l5-1L21 8a2 2 0 0 0 0-3l-2-2a2 2 0 0 0-3 0L4 15Z",
   more: "M5 12h.1M12 12h.1M19 12h.1",
   expand: "m6 15 6-6 6 6",
   shield: "M12 2 21 5v6q0 7-9 11-9-4-9-11V5Z M8 9h8M8 13h5",

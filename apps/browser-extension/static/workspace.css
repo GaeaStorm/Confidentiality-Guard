@@ -81,3 +81,6 @@ main:has(#pdf-workspace:not([hidden])) { max-width: 1440px; }
   .pane .compact { padding: 6px; }
   nav button { padding: 8px; }
 }
+
+#decision .risk-list { margin-left: 52px; }
+@media (max-width: 720px) { #decision .risk-list { margin-left: 0; } }
