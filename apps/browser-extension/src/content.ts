@@ -2,7 +2,7 @@ import type { Policy } from "@confidentiality-guard/policy-engine";
 import { parseLocalDocument } from "./document-scrubber";
 import { evaluateGuard, type GuardEvaluation } from "./guard";
 import { dismissReview, notice, showReview } from "./intervention";
-import type { AuditEvent, Message, Response } from "./messages";
+import type { AuditEvent, Message, Response, TabMessage, TabStatus } from "./messages";
 import { serviceFromHost } from "./review";
 
 type ScanSource = AuditEvent["source"];
@@ -17,13 +17,42 @@ const loadPolicy = () => policyPromise ??= send({ type: "GET_POLICY" }).then(res
   return response.policy;
 }).catch(error => { policyPromise = undefined; throw error; });
 
-const requiresIntervention = (evaluation: GuardEvaluation) => evaluation.decision !== "allow";
+let personal = false;
+let removeReminder: (() => void) | undefined;
+function setPersonal(enabled: boolean) {
+  if (enabled === personal) return;
+  generation++;
+  dismissReview();
+  personal = enabled;
+  removeReminder?.();
+  removeReminder = enabled
+    ? notice("Personal mode · Warnings paused. Blocks still apply.", "Resume", () => setPersonal(false))
+    : undefined;
+}
+
+chrome.runtime.onMessage.addListener((message: TabMessage, sender, respond: (status: TabStatus) => void) => {
+  if (sender.url !== chrome.runtime.getURL("popup.html")) return;
+  if (message.type !== "GET_TAB_STATUS" && message.type !== "SET_PERSONAL_MODE") return;
+  const pending = loadPolicy();
+  void pending.then(policy => {
+    if (policyPromise !== pending) return respond({ active: false });
+    const service = destination().service;
+    const canPause = service === "chatgpt" && policy.flagHandling === "can_ignore";
+    if (message.type === "SET_PERSONAL_MODE") setPersonal(canPause && message.enabled);
+    respond({ active: true, service, personal, canPause });
+  }).catch(() => respond({ active: false }));
+  return true;
+});
+
+const requiresIntervention = (evaluation: GuardEvaluation) =>
+  evaluation.decision !== "allow" && !(personal && evaluation.canOverride);
 
 void loadPolicy().catch(() => undefined);
 chrome.storage.onChanged.addListener((changes, area) => {
   if ((area !== "local" && area !== "managed") || !changes.policy) return;
   generation++;
   dismissReview();
+  setPersonal(false);
   policyPromise = undefined;
   void loadPolicy().catch(() => undefined);
 });

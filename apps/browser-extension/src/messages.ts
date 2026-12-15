@@ -37,3 +37,8 @@ export type Response =
   | { ok: true; groups: string[][] }
   | { ok: true }
   | { ok: false; error: string };
+
+export type TabMessage = { type: "GET_TAB_STATUS" } | { type: "SET_PERSONAL_MODE"; enabled: boolean };
+export type TabStatus =
+  | { active: false }
+  | { active: true; service: string; personal: boolean; canPause: boolean };
