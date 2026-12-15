@@ -54,6 +54,14 @@ export const bindPlaygroundPdf = (): void => {
   let draft: Box | undefined;
   const locations = new Map<string, Selection[]>();
 
+  const inputs = get<HTMLElement>("pdf-inputs");
+  const settings = get<HTMLButtonElement>("pdf-settings");
+  function showInputs(open: boolean) {
+    inputs.hidden = !open;
+    settings.setAttribute("aria-expanded", String(open));
+    settings.textContent = open ? "Hide options" : "Change PDF or figures";
+  }
+  settings.onclick = () => showInputs(inputs.hidden);
   const viewport = get<HTMLElement>("pdf-viewport");
   const minus = get<HTMLButtonElement>("pdf-minus");
   const plus = get<HTMLButtonElement>("pdf-plus");
@@ -195,8 +203,9 @@ export const bindPlaygroundPdf = (): void => {
     }
     const blocked = substitutions.find(edit => protectedByPage.get(edit.page)?.some(box => intersects(edit.box, box)));
     conflict.textContent = blocked ? `A substitution overlaps protected content on page ${blocked.page + 1}.` : "";
+    const hitPages = new Set(found.map(row => row.page)).size;
     count.textContent = found.length
-      ? `${found.length} protected rows and headings · ${new Set(found.map(row => row.page)).size} pages`
+      ? `${found.length} protected match${found.length === 1 ? "" : "es"} on ${hitPages} page${hitPages === 1 ? "" : "s"}`
       : prompt.value.trim() ? "No figures matched. Try quoting a row label or draw a protected area." : "Enter a task or draw a protected area.";
     const firstMatch = get<HTMLButtonElement>("pdf-show-figures");
     firstMatch.disabled = rendering || exporting || !found.length;
@@ -426,7 +435,8 @@ export const bindPlaygroundPdf = (): void => {
     const file = input.files?.[0];
     if (!file || rendering || exporting) return;
     input.disabled = true;
-    review.hidden = true;
+    review.hidden = settings.hidden = true;
+    showInputs(true);
     step(0);
     clearTimeout(scanTimer);
     pendingTask = false;
@@ -458,10 +468,11 @@ export const bindPlaygroundPdf = (): void => {
       pagePicker.replaceChildren(...pages.map((_, index) => new Option(`Page ${index + 1} of ${pages.length}`, String(index))));
       renderTerms();
       renderRegions();
-      review.hidden = false;
+      review.hidden = settings.hidden = false;
+      showInputs(false);
       confirm.checked = false;
       scanPrompt();
-      status.textContent = `${pages.length} pages ready for review.`;
+      status.textContent = `${pages.length} page${pages.length === 1 ? "" : "s"} ready for review.`;
       await showPage(0);
       void scanNames(loaded.pdf);
     } catch (error) {
@@ -601,7 +612,7 @@ export const bindPlaygroundPdf = (): void => {
     if (download.disabled) return;
     exporting = true;
     status.textContent = "Preparing export…";
-    input.disabled = true;
+    input.disabled = settings.disabled = true;
     review.inert = true;
     prompt.disabled = true;
     update();
@@ -623,7 +634,7 @@ export const bindPlaygroundPdf = (): void => {
       status.textContent = error instanceof Error ? error.message : "Couldn’t verify the redacted PDF.";
     } finally {
       exporting = false;
-      input.disabled = false;
+      input.disabled = settings.disabled = false;
       prompt.disabled = false;
       review.inert = false;
       update();

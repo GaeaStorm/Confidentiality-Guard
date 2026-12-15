@@ -14,7 +14,7 @@
 .task small { font-weight: 400; }
 #pdf-status { margin: 12px 6px; font-size: 14px; }
 .pdf-review-grid { grid-template-columns: minmax(0, 1fr) minmax(324px, 32%); align-items: start; }
-.pdf-preview { padding: 10px 16px 15px; position: sticky; top: 8px; }
+.pdf-preview { padding: 10px 16px 15px;  }
 .pdf-page-nav .row, .drawing .row { gap: 4px; }
 #pdf-workspace select { padding: 7px 10px; font-size: 14px; }
 #pdf-zoom { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -40,7 +40,7 @@
 .pdf-selections p { margin: 7px 0; }
 .pdf-selections h3 { margin: 18px 0 6px; border-top: 1px solid var(--edge); padding-top: 14px; }
 .pdf-selections details { margin: 10px 0; }
-#pdf-match-list, #pdf-terms, #pdf-regions { max-height: 300px; overflow: auto; padding: 4px; }
+#pdf-match-list, #pdf-terms, #pdf-regions { padding: 4px; }
 #pdf-match-list button, #pdf-regions button { text-align: left; margin: 4px 0; font-size: 13px; padding: 6px 10px; }
 #pdf-terms label { display: flex; gap: 9px; align-items: flex-start; min-width: 0; font-weight: 400; }
 #pdf-terms label input { margin-top: 2px; }
@@ -48,12 +48,29 @@
 #pdf-terms .between { padding: 5px 0; }
 #pdf-terms button { flex: none; }
 #pdf-term, #pdf-term-company { width: 100%; margin-top: 6px; }
-.pdf-export { position: sticky; bottom: 10px; margin-top: 16px; padding: 16px 22px; font-size: 14px; }
+.pdf-export { margin-top: 16px; padding: 16px 22px; font-size: 14px; }
 .pdf-export p:not(:empty) { margin-top: 5px; font-size: 13px; }
 #pdf-conflict { color: var(--block); }
+#pdf-add { flex: none; }
+#pdf-workspace:has(#pdf-review:not([hidden])) .heading p { display: none; }
+#pdf-settings { margin-right: auto; }
+/* Constrain scrolling to the page and suggestions, keeping both toolbars
+   visible without floating export controls over protected content. */
+@media (min-width: 921px) and (min-height: 621px) {
+  body:has(#pdf-review:not([hidden])) { padding-bottom: 14px; }
+  body:has(#pdf-review:not([hidden])) .topbar { min-height: 80px; }
+  #pdf-workspace:has(#pdf-review:not([hidden])) .heading { margin: 0; }
+  #pdf-workspace:has(#pdf-review:not([hidden])) h1 { font-size: 22px; }
+  #pdf-review { display: grid; height: max(470px, calc(100dvh - 188px)); grid-template-rows: minmax(0, 1fr) auto; }
+  .pdf-review-grid { align-items: stretch; }
+  .pdf-preview { display: flex; flex-direction: column; min-height: 0; }
+  .pdf-selections { overflow: auto; scrollbar-gutter: stable; }
+  #pdf-viewport { flex: 1; min-height: 0; }
+  .pdf-export { padding: 12px 20px; }
+}
 @media (max-width: 920px), (max-height: 620px) {
   .pdf-review-grid { grid-template-columns: minmax(0, 1fr); }
-  .pdf-preview, .pdf-export { position: static; }
+  #pdf-terms, #pdf-match-list { max-height: 320px; overflow: auto; }
 }
 @media (max-width: 720px) {
   .pdf-inputs { grid-template-columns: minmax(0, 1fr); }

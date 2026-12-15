@@ -34,7 +34,7 @@ async function query(message: TabMessage) {
     toggle.checked = status.personal;
     toggle.disabled = !status.canPause;
     get("explain").textContent = status.canPause
-      ? "Pause warnings in this tab until reload. Blocks stay on."
+      ? "Warnings pause until reload. Blocks stay on."
       : "Your policy requires review and changes.";
   } catch { unavailable(); }
 }
@@ -69,7 +69,7 @@ function renderEvent(event: AuditEvent) {
   const body = document.createElement("div");
   const title = document.createElement("strong");
   title.textContent = {
-    sanitize: "Identifying details found", flag: "Review flagged", allow: "No issues detected", block: "Sharing blocked",
+    sanitize: "Identifying details found", flag: "Review recommended", allow: "No issues detected", block: "Sharing blocked",
   }[decision];
   const detail = document.createElement("small");
   detail.textContent = `${services[event.service] ?? "Covered site"} · ${event.source === "file" ? "Attachment" : "Prompt"}`;

@@ -78,11 +78,12 @@
     <section hidden id="pdf-workspace" aria-labelledby="pdf-title">
       <div class="heading between wrap">
         <div><h1 id="pdf-title">PDF review</h1><p>Replace identifying details and keep the figures you need.</p></div>
+        <button id="pdf-settings" class="compact" aria-controls="pdf-inputs" aria-expanded="false" hidden>Change PDF or figures</button>
         <ol class="steps" aria-label="Review progress">
           <li aria-current="step">1. Open</li><li>2. Review</li><li>3. Export</li>
         </ol>
       </div>
-      <div class="pdf-inputs glass">
+      <div class="pdf-inputs glass" id="pdf-inputs">
         <label for="pdf-file" id="pdf-drop">
           <span data-icon="upload" class="tile"></span>
           <span><strong>Choose or drop a searchable PDF</strong><small>Up to 20 MB and 300 upright pages. Scanned pages need OCR first.</small></span>
