@@ -54,6 +54,47 @@ export const bindPlaygroundPdf = (): void => {
   let draft: Box | undefined;
   const locations = new Map<string, Selection[]>();
 
+  const progress = get<HTMLProgressElement>("pdf-progress");
+  const summary = get<HTMLElement>("pdf-summary");
+  const compare = get<HTMLButtonElement>("pdf-compare");
+  const comparison = get<HTMLElement>("pdf-comparison");
+
+  function showOriginal(active: boolean) {
+    overlay.hidden = active;
+    compare.setAttribute("aria-pressed", String(active));
+    comparison.textContent = active ? "Showing original" : "Hold to compare";
+  }
+  const release = () => showOriginal(false);
+  compare.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || compare.disabled) return;
+    compare.setPointerCapture(event.pointerId);
+    showOriginal(true);
+  };
+  compare.onpointerup = compare.onpointercancel = compare.onlostpointercapture = release;
+  compare.oncontextmenu = event => event.preventDefault();
+  compare.onkeydown = event => {
+    if (event.key === "Escape") release();
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      if (!event.repeat) showOriginal(true);
+    }
+  };
+  compare.onkeyup = event => {
+    if (event.key === " " || event.key === "Enter") release();
+  };
+  compare.onblur = release;
+  document.addEventListener("visibilitychange", release);
+  window.addEventListener("blur", release);
+
+  function setStatus(message: string, complete = false) {
+    status.textContent = message;
+    status.toggleAttribute("data-complete", complete);
+  }
+  function resetReceipt() {
+    if (status.hasAttribute("data-complete")) {
+      setStatus(`${pages.length} page${pages.length === 1 ? "" : "s"} ready for review.`);
+    }
+  }
   const inputs = get<HTMLElement>("pdf-inputs");
   const settings = get<HTMLButtonElement>("pdf-settings");
   function showInputs(open: boolean) {
@@ -119,7 +160,7 @@ export const bindPlaygroundPdf = (): void => {
     if (input.disabled || !event.dataTransfer) return;
     const files = event.dataTransfer.files;
     if (files.length !== 1 || !files[0] || !/\.pdf$/i.test(files[0].name)) {
-      status.textContent = "Drop one searchable PDF at a time.";
+      setStatus("Drop one searchable PDF at a time.");
       return;
     }
     input.files = files;
@@ -179,6 +220,10 @@ export const bindPlaygroundPdf = (): void => {
       element.style.width = `${((box.right - box.left) / page.width) * 100}%`;
       element.style.height = `${((box.bottom - box.top) / page.height) * 100}%`;
       if (replacement) {
+        // Scale labels with the page while respecting short replacement boxes.
+        const height = (box.bottom - box.top) * 0.73;
+        const width = (box.right - box.left) / (replacement.length * 0.62);
+        element.style.setProperty("--label-size", `${100 * Math.min(height, width) / page.width}cqw`);
         element.textContent = replacement;
         element.title = replacement;
       }
@@ -195,6 +240,17 @@ export const bindPlaygroundPdf = (): void => {
   const update = (): void => {
     const substitutions = edits();
     const protectedRegions = locks(substitutions);
+    const pageCount = new Set(substitutions.map(edit => edit.page)).size;
+    // A wrapped name has one replacement and may span multiple masking boxes.
+    const total = substitutions.filter(edit => edit.replacement).length;
+    const scope = pageCount === pages.length && pageCount > 1 ? "all " : "";
+    const where = pageCount === 1 ? "on 1 page" : `across ${scope}${pageCount} pages`;
+    summary.textContent = total
+      ? `${total} change${total === 1 ? "" : "s"} ${where}`
+      : "No changes selected";
+    compare.disabled = rendering || exporting || !canvas.width
+      || ![...substitutions, ...protectedRegions].some(item => item.page === pageIndex);
+    if (compare.disabled) release();
     const protectedByPage = new Map<number, Box[]>();
     for (const lock of protectedRegions) {
       const boxes = protectedByPage.get(lock.page) ?? [];
@@ -230,6 +286,7 @@ export const bindPlaygroundPdf = (): void => {
     target = draft = cursor = start = drag = undefined;
     viewport.scrollTop = viewport.scrollLeft = 0;
     const document = pdf;
+    release();
     pageIndex = index;
     pagePicker.value = String(index);
     rendering = true;
@@ -241,7 +298,7 @@ export const bindPlaygroundPdf = (): void => {
       const page = await document.getPage(index + 1);
       await renderPdfPage(page, canvas, Math.min(3, 2100 / pages[index]!.width, Math.sqrt(7_800_000 / (pages[index]!.width * pages[index]!.height))));
     } catch {
-      status.textContent = "This page could not be previewed. Choose another PDF.";
+      setStatus("This page could not be previewed. Choose another PDF.");
       confirm.checked = false;
       canvas.width = canvas.height = 0;
     } finally {
@@ -264,6 +321,7 @@ export const bindPlaygroundPdf = (): void => {
   }
 
   const changed = (): void => {
+    resetReceipt();
     confirm.checked = false;
     update();
   };
@@ -294,7 +352,7 @@ export const bindPlaygroundPdf = (): void => {
       locate.onclick = () => {
         const hits = texts.flatMap(termLocations);
         if (!hits.length) {
-          status.textContent = "No exact match. Mark the area on the page instead.";
+          setStatus("No exact match. Mark the area on the page instead.");
           return;
         }
         const hit = hits[index % hits.length]!;
@@ -371,6 +429,7 @@ export const bindPlaygroundPdf = (): void => {
   const scanNames = async (document: PDFDocumentProxy): Promise<void> => {
     const excerpt = buildPdfEntityExcerpt(pages);
     if (!excerpt || scanningNames) return;
+    resetReceipt();
     scanningNames = true;
     confirm.checked = false;
     retryModel.hidden = true;
@@ -413,9 +472,9 @@ export const bindPlaygroundPdf = (): void => {
       const recognized = [...confirmedIssuerAliases, ...[...modelNames, ...marked].map(name => [name])].map(group => group.filter(name =>
         !companyKeys.has(normalized(name)) && termLocations(name).length > 0));
       brands = groupBrands(recognized.filter(group => group.length));
-      modelStatus.textContent = companies.length
-        ? `Local model grouped ${companies.length} companies and ${brands.length} brands. ${partial ? "One scan did not finish." : "Review the proposed substitutions."}`
-        : "The local model found no company names in the sampled text.";
+      modelStatus.textContent = partial ? "Part of the local scan failed. Check names and brands manually."
+        : companies.length || brands.length ? "The local model checked excerpts. Review matches on every page."
+        : "No companies found in the sampled text. Check names and logos manually.";
       retryModel.hidden = !partial;
       confirm.checked = false;
       renderTerms();
@@ -447,13 +506,21 @@ export const bindPlaygroundPdf = (): void => {
     past.length = future.length = 0;
     retryModel.hidden = true;
     modelStatus.textContent = "";
-    status.textContent = "Opening PDF locally…";
+    release();
+    setStatus("Opening PDF on this device…");
+    progress.hidden = false;
+    progress.removeAttribute("value");
     try {
       pdf = undefined;
       scanningNames = false;
       await closePdf?.();
       closePdf = undefined;
-      const loaded = await loadReviewPdf(file, (page, total) => { status.textContent = `Reading page ${page} of ${total}…`; });
+      const loaded = await loadReviewPdf(file, (page, total) => {
+        progress.max = total;
+        progress.value = page - 1;
+        setStatus(`Reading page ${page} of ${total}…`);
+      });
+      progress.hidden = true;
       pdf = loaded.pdf;
       closePdf = loaded.close;
       pages = loaded.pages;
@@ -478,6 +545,7 @@ export const bindPlaygroundPdf = (): void => {
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Couldn’t open this PDF.";
     } finally {
+      progress.hidden = true;
       input.disabled = false;
       input.value = "";
       prompt.disabled = false;
@@ -487,6 +555,7 @@ export const bindPlaygroundPdf = (): void => {
   prompt.addEventListener("input", () => {
     confirm.checked = false;
     if (!pdf) return;
+    resetReceipt();
     pendingTask = true;
     update();
     clearTimeout(scanTimer);
@@ -505,7 +574,7 @@ export const bindPlaygroundPdf = (): void => {
     if (!value) return;
     const matches = termLocations(value);
     if (!matches.length) {
-      status.textContent = "Text not found. Draw a region to redact an image or logo.";
+      setStatus("Text not found. Draw a region to redact an image or logo.");
       return;
     }
     if (termCompany.value === "identifier") {
@@ -529,7 +598,7 @@ export const bindPlaygroundPdf = (): void => {
       companies = companies.filter(company => company.aliases.length);
     }
     term.value = "";
-    status.textContent = `Selected matches on ${new Set(matches.map(match => match.page)).size} pages.`;
+    setStatus(`Selected matches on ${new Set(matches.map(match => match.page)).size} pages.`);
     renderTerms();
     changed();
     void jump(matches[0]!.page, matches[0]!.box);
@@ -607,11 +676,12 @@ export const bindPlaygroundPdf = (): void => {
   });
 
   download.addEventListener("click", async () => {
-    if (!pdf || exporting) return;
+    if (!pdf || exporting || overlay.hidden) return;
     scanPrompt();
     if (download.disabled) return;
     exporting = true;
-    status.textContent = "Preparing export…";
+    release();
+    setStatus("Preparing export…");
     input.disabled = settings.disabled = true;
     review.inert = true;
     prompt.disabled = true;
@@ -629,7 +699,7 @@ export const bindPlaygroundPdf = (): void => {
       link.download = "anonymized-report.pdf";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      status.textContent = protectedRegions.length ? "Downloaded. Protected text passed verification." : "Downloaded the verified anonymized PDF.";
+      setStatus(protectedRegions.length ? "Protected text passed verification." : "The anonymized copy passed verification.", true);
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Couldn’t verify the redacted PDF.";
     } finally {
@@ -638,7 +708,9 @@ export const bindPlaygroundPdf = (): void => {
       prompt.disabled = false;
       review.inert = false;
       update();
-      nextStep.textContent = status.textContent;
+      nextStep.textContent = status.hasAttribute("data-complete")
+        ? `Export verified · ${pages.length} page${pages.length === 1 ? "" : "s"} · anonymized-report.pdf`
+        : status.textContent;
     }
   });
 };

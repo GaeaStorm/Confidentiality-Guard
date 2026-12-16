@@ -340,7 +340,9 @@ test("PDF review, conflicts, region history, zoom, verification and export", asy
   first.drawText("Sample financial report", { x: 54, y: 730, size: 24 });
   first.drawText("Contact: finance@example.com", { x: 54, y: 684, size: 15 });
   first.drawText("Net revenue       $125,000", { x: 54, y: 640, size: 15 });
-  pdf.addPage([612, 792]).drawText("Acme Corp", { x: 54, y: 700, size: 16 });
+  const second = pdf.addPage([612, 792]);
+  second.drawText("Acme Corp", { x: 54, y: 700, size: 16 });
+  second.drawText("Contact: finance@example.com", { x: 54, y: 640, size: 15 });
   await lab.fill("#pdf-task", "Net revenue");
   const bytes = await pdf.save();
   await lab.locator("#pdf-drop").evaluate((el, input) => {
@@ -351,6 +353,25 @@ test("PDF review, conflicts, region history, zoom, verification and export", asy
   await waitText(lab, "#pdf-status", "2 pages ready");
   await waitText(lab, "#pdf-next-step", "Confirm your review");
   assert.ok(await lab.isDisabled("#pdf-export"));
+  assert.equal(await lab.innerText("#pdf-summary"), "2 changes across all 2 pages");
+  const compare = lab.locator("#pdf-compare");
+  const marks = lab.locator("#pdf-marks");
+  await compare.focus();
+  await lab.keyboard.down("Space");
+  assert.equal(await marks.isVisible(), false);
+  await lab.keyboard.up("Space");
+  assert.ok(await marks.isVisible());
+  await compare.hover();
+  await lab.mouse.down();
+  assert.equal(await compare.getAttribute("aria-pressed"), "true");
+  await lab.mouse.move(10, 10);
+  await lab.mouse.up();
+  assert.ok(await marks.isVisible());
+  const entry = lab.locator("#pdf-terms label").filter({ hasText: "finance@example.com" }).locator("input");
+  await entry.uncheck();
+  assert.equal(await lab.innerText("#pdf-summary"), "No changes selected");
+  assert.ok(await lab.isDisabled("#pdf-export"));
+  await entry.check();
   await lab.locator("#pdf-next").click();
   await lab.waitForSelector("#pdf-prev:enabled");
   assert.equal(await lab.inputValue("#pdf-page"), "1");
@@ -391,6 +412,10 @@ test("PDF review, conflicts, region history, zoom, verification and export", asy
   const outcome = await downloaded;
   assert.equal(outcome.suggestedFilename(), "anonymized-report.pdf");
   await waitText(lab, "#pdf-status", "Protected text passed verification");
+  await waitText(lab, "#pdf-next-step", "Export verified");
+  await entry.uncheck();
+  assert.equal(await lab.isChecked("#pdf-confirm"), false);
+  assert.doesNotMatch(await lab.innerText("#pdf-status"), /verification/);
   await lab.click("#pdf-settings");
   const blank = await PDFDocument.create();
   blank.addPage();
