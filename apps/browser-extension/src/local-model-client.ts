@@ -122,7 +122,7 @@ export class NativeModelClient implements LocalModelTransport {
     port.onDisconnect.addListener(() => {
       const detail = chrome.runtime.lastError?.message ?? "";
       const message = /not found|forbidden|not registered/i.test(detail)
-        ? "Install or register the Confidentiality Guard helper for this browser once, then try again."
+        ? "Install or register the Local Lens helper for this browser once, then try again."
         : "The local model helper disconnected. Try starting it again.";
       this.port = undefined;
       for (const request of this.pending.values()) {

@@ -23,6 +23,20 @@
       "decision": "warn"
     },
     {
+      "id": "regulated-data-claude",
+      "description": "Block regulated identifiers in Claude pending tenant-aware approval.",
+      "services": ["claude"],
+      "findingKinds": ["government_id", "credit_card", "financial_account", "health_information"],
+      "decision": "block"
+    },
+    {
+      "id": "legal-confidential-claude",
+      "description": "Warn before legal-confidential information is sent to Claude.",
+      "services": ["claude"],
+      "findingKinds": ["attorney_client", "confidential_marker", "legal_matter"],
+      "decision": "warn"
+    },
+    {
       "id": "high-risk-approved-legal-tools",
       "description": "Require confirmation for high-severity information in Clio and Harvey.",
       "services": ["clio", "harvey"],

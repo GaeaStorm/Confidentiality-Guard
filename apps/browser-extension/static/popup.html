@@ -1,22 +1,45 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <link rel="stylesheet" href="ui.css">
-    <title>Confidentiality Guard</title>
-  </head>
-  <body class="popup">
-    <header><span class="mark">CG</span><div><h1>Protected</h1><p>Confidentiality Guard</p></div><span class="local-status"><i></i> On-device</span></header>
-    <div class="popup-model popup-actions">
-      <button id="start-model" type="button">Start local model</button>
-      <span id="model-status" class="model-status" role="status"></span>
-    </div>
-    <main><div class="section-heading"><h2>Recent</h2><span id="event-count"></span></div><ul id="events" class="events"></ul></main>
-    <div class="popup-actions">
-      <button id="playground">Open lab</button>
-      <button id="settings" class="secondary">Settings</button>
-    </div>
-    <script src="popup.js"></script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Local Lens</title>
+  <link rel="icon" href="lens.svg">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="between">
+    <h1 class="brand">Local Lens</h1>
+    <button id="settings" class="icon-button" aria-label="Settings" title="Settings" data-icon="settings"></button>
+  </header>
+  <main>
+    <section class="glass" id="overview">
+      <div id="tab" class="row" role="status">
+        <span class="tile" id="tab-icon" data-icon="shield"></span>
+        <div><h2 id="state">Checking this tab…</h2><p id="site"></p></div>
+      </div>
+      <div class="controls">
+        <div class="between"><div class="row"><span data-icon="laptop"></span>Local generalization</div>
+          <span id="model-status" role="status"></span></div>
+        <p id="model-help"></p><button class="compact" id="start-model" hidden>Start local model</button>
+        <div id="personal" hidden>
+          <label class="between"><span class="row"><span data-icon="shield"></span>Personal mode</span>
+            <input type="checkbox" role="switch" id="pause" aria-describedby="explain" disabled>
+          </label>
+          <p id="explain"></p>
+        </div>
+      </div>
+    </section>
+    <section class="history">
+      <h2>Recent activity</h2>
+      <ul id="events" aria-live="polite"></ul>
+    </section>
+  </main>
+  <footer>
+    <button class="primary" id="playground">Open workspace <span data-icon="arrow"></span></button>
+    <p class="privacy"><span data-icon="lock"></span>Local Lens checks run on this device</p>
+  </footer>
+  <script src="popup.js"></script>
+</body>
 </html>

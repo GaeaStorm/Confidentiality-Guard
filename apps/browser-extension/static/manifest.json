@@ -1,14 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "Confidentiality Guard",
-  "version": "0.1.0",
-  "description": "Warns before confidential data is submitted to covered AI and legal tools.",
-  "permissions": ["storage", "nativeMessaging"],
+  "name": "Local Lens",
+  "version": "0.2.1",
+  "description": "Review identifying details on your device before sharing drafts and files with ChatGPT, Claude, Clio or Harvey.",
+  "permissions": [
+    "storage",
+    "nativeMessaging"
+  ],
   "host_permissions": [
     "http://127.0.0.1:8080/*",
     "http://localhost:8080/*",
     "https://chatgpt.com/*",
     "https://*.chatgpt.com/*",
+    "https://claude.ai/*",
     "https://*.clio.com/*",
     "https://*.harvey.ai/*"
   ],
@@ -17,10 +21,13 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["pdf.worker.min.mjs"],
+      "resources": [
+        "pdf.worker.min.mjs"
+      ],
       "matches": [
         "https://chatgpt.com/*",
         "https://*.chatgpt.com/*",
+        "https://claude.ai/*",
         "https://*.clio.com/*",
         "https://*.harvey.ai/*"
       ]
@@ -31,17 +38,32 @@
       "matches": [
         "https://chatgpt.com/*",
         "https://*.chatgpt.com/*",
+        "https://claude.ai/*",
         "https://*.clio.com/*",
         "https://*.harvey.ai/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start",
       "all_frames": false
     }
   ],
   "action": {
-    "default_title": "Confidentiality Guard",
-    "default_popup": "popup.html"
+    "default_title": "Local Lens",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "lens-16.png",
+      "32": "lens-32.png",
+      "48": "lens-48.png",
+      "128": "lens-128.png"
+    }
   },
-  "options_page": "options.html"
+  "options_page": "options.html",
+  "icons": {
+    "16": "lens-16.png",
+    "32": "lens-32.png",
+    "48": "lens-48.png",
+    "128": "lens-128.png"
+  }
 }

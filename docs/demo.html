@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local Lens · Demo rehearsal</title>
+<link rel="icon" href="../apps/browser-extension/static/lens.svg">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 18px 64px; background: #f4f4f6; color: #19191b; font: 15px/1.52 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+main { width: min(100%, 900px); margin: auto; }
+header, section, .controls, .identity { display: flex; align-items: center; gap: 10px; }
+header, section { justify-content: space-between; }
+header, .controls { flex-wrap: wrap; }
+.identity { font-size: 18px; font-weight: 700; line-height: .98; letter-spacing: -.04em; }
+.identity span { display: block; font-weight: 510; color: #606169; }
+h1 { font-size: clamp(30px,5vw,46px); letter-spacing: -.048em; line-height: 1.1; margin: 48px 0 10px; }
+h2 { font-size: 20px; letter-spacing: -.03em; margin: 32px 0 12px; }
+p { margin: 6px 0 0; color: #51515a; }
+button { border: 1px solid #dadbe0; background: white; color: inherit; font: 590 14px/1.35 system-ui; border-radius: 12px; padding: 9px 14px; cursor: pointer; }
+button:hover { background: #ebebee; }
+button.primary { background: #1c1d21; color: white; border-color: transparent; }
+button.primary:hover { background: #35363b; }
+button:focus-visible, summary:focus-visible { outline: 3px solid #376a96; outline-offset: 3px; }
+section, details { padding: 17px 20px; background: white; border-radius: 16px; border: 1px solid #e2e2e6; margin-bottom: 10px; }
+section button { flex-shrink: 0; }
+blockquote { margin: 5px 0 0; user-select: all; }
+label { display: flex; align-items: baseline; gap: 8px; margin: 7px 0; }
+input { accent-color: #26272a; }
+ol { list-style: none; padding: 0; }
+li { display: grid; gap: 12px; grid-template-columns: 100px 1fr; padding: 11px 0; border-bottom: 1px solid #dedee2; }
+time { font-variant-numeric: tabular-nums; color: #54545b; }
+summary { cursor: pointer; font-weight: 600; }
+a { color: #235889; }
+dialog { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; background: #161619; color: white; border: none; cursor: none; }
+dialog[open] { display: grid; place-content: center; gap: 3.5vmin; }
+dialog .identity { font-size: 10vmin; gap: 4vmin; }
+dialog .identity span { color: #c0c1c7; }
+dialog svg { width: 22vmin; height: 22vmin; }
+dialog p { text-align: center; font-size: 3vmin; letter-spacing: -.02em; color: #d3d4db; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] circle { animation: join .65s cubic-bezier(.2,.8,.18,1) both; }
+  dialog[open] circle + circle { --offset: 8px; }
+  dialog[open] path, dialog[open] .identity div { animation: appear .45s .35s both; }
+  dialog[open] p { animation: appear .4s .7s both; }
+}
+@keyframes join { from { opacity: 0; transform: translate(var(--offset,-8px), calc(-1 * var(--offset,-8px))); } }
+@keyframes appear { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 540px) { section { align-items: start; flex-direction: column; } li { grid-template-columns: 1fr; gap: 4px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="identity"><img width="40" height="40" src="../apps/browser-extension/static/lens.svg" alt=""><div><span>Local</span> Lens</div></div>
+    <div class="controls"><button id="opening" class="primary">Opening title</button><button id="closing">Closing title</button></div>
+  </header>
+  <h1>Rehearse the 90-second demo</h1>
+  <p>Use fictional drafts in a clean test account. Chat sites can read text in their editors, even before you send. Stop every scene with the draft unsent.</p>
+  <h2>Before you record</h2>
+  <label><input type="checkbox">Reload the unpacked extension, refresh both sites and confirm the popup says Local Lens active. Turn off Personal mode.</label>
+  <label><input type="checkbox">Hide conversation history, bookmarks and notifications. Check the cursor and text on a 1440p test recording.</label>
+  <label><input type="checkbox">Paste the first example on both sites. Check that the lens clears the composer, that Apply leaves a draft, and that Undo restores it.</label>
+  <label><input type="checkbox">Run the four-city sample in the extension workspace. Include Generalize only if the model produces a usable revision on this machine.</label>
+  <h2>Copy a fictional draft</h2>
+  <section><div><strong>01 · Witness follow-up</strong><blockquote>Witness Jordan Rivera can be reached at (212) 555-0198. Draft a follow-up about the seven-day deadline.</blockquote></div><button>Copy draft</button></section>
+  <section><div><strong>02 · Investigation without names</strong><blockquote>Review the attached report covering 23 interviews in Warsaw, Prague, Budapest and Vienna concerning an employee whistleblower allegation. Advise counsel on the seven-day deadline.</blockquote></div><button>Copy draft</button></section>
+  <section><div><strong>03 · Settlement terms</strong><blockquote>Witness Jordan Rivera can be reached at (212) 555-0198. Draft a reminder about the March 15 filing date and the $250,000 settlement amount.</blockquote></div><button>Copy draft</button></section>
+  <h2>Shot list</h2>
+  <ol>
+    <li><time>0–5 s</time><div>Play the opening title in a full-screen browser. Press Esc to return here.</div></li>
+    <li><time>5–22 s</time><div>Paste the witness draft in ChatGPT. Hold to compare. Release to return to the proposed changes. Point to the seven-day deadline.</div></li>
+    <li><time>22–35 s</time><div>Click the highlighted name, change it to “A”, save and apply. Pause on the unsent draft. Select Undo within 12 seconds.</div></li>
+    <li><time>35–55 s</time><div>Paste the investigation in a fresh chat. Open the location and interview-count explanations. Say “Even without names, these details together could identify the matter.”</div></li>
+    <li><time>55–67 s</time><div>If the model is ready, preview a rewrite and verify the deadline. Otherwise choose Edit myself and replace the specific count and place list with “interviews across several cities”.</div></li>
+    <li><time>67–80 s</time><div>Paste the settlement draft on Claude. Show March 15 under “In both drafts” and $250,000 under “Changed or missing”. The number became a placeholder. Open On device to show what runs locally.</div></li>
+    <li><time>80–90 s</time><div>Explain that Local Lens stores activity metadata and leaves the user in control of sending. Play the closing title. Save a backup take.</div></li>
+  </ol>
+  <details><summary>If the local model is unavailable</summary>
+    <p>Identifier checks, manual edits, comparison and contextual warnings work without the model. Generalize requires a local model. Allow time to load it and review the actual result before recording.</p>
+    <p>For an existing MLX installation with the project’s Python environment and cached weights, start <code>pnpm model:serve</code> from the repository root and leave the terminal running. Alternatively, use the <a href="../packaging/macos/README.md">macOS helper</a>. Check the model in Settings and run a full test rewrite.</p>
+  </details>
+</main>
+<dialog aria-label="Local Lens title">
+  <div class="identity"><svg xmlns="http://www.w3.org/2000/svg" class="lens" viewBox="0 0 48 48" aria-hidden="true">
+  <rect class="backplate" x=".5" y=".5" width="47" height="47" rx="13" fill="#191b20" stroke="#777f89" stroke-opacity=".55"/>
+  <g fill="#cceaff" stroke="#f0faff" stroke-width="2.2">
+    <circle cx="18.5" cy="29.5" r="12.75" fill-opacity=".27" stroke-opacity=".8"/>
+    <circle cx="29.5" cy="18.5" r="12.75" fill-opacity=".16"/>
+  </g>
+  <path d="M16.86 16.86a12.75 12.75 0 0 1 14.28 14.28 12.75 12.75 0 0 1-14.28-14.28Z" fill="#d6f0ff" fill-opacity=".48"/>
+  <path d="M21.2 14a9.5 9.5 0 0 1 8.3-5m-2.7 25a9.5 9.5 0 0 1-8.3 5" stroke="white" stroke-width="1.65" stroke-linecap="round" stroke-opacity=".84" fill="none"/>
+</svg><div><span>Local</span> Lens</div></div>
+  <p>Privacy, in focus.</p>
+</dialog>
+<script>
+const card = document.querySelector("dialog");
+for (const id of ["opening", "closing"]) {
+  document.getElementById(id).onclick = () => {
+    card.querySelector("p").hidden = id === "opening";
+    card.showModal();
+  };
+}
+card.onclick = () => card.close();
+document.querySelectorAll("section button").forEach(button => {
+  button.onclick = async () => {
+    const text = button.parentElement.querySelector("blockquote");
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+      button.textContent = "Copied";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      button.textContent = "Press ⌘C or Ctrl+C";
+    }
+    setTimeout(() => button.textContent = "Copy draft", 2000);
+  };
+});
+</script>
+</body>
+</html>

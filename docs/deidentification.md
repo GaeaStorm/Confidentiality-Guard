@@ -2,7 +2,7 @@
 
 ## Product position
 
-Confidentiality Guard should treat de-identification as a controlled transformation, not as a promise of anonymity. The useful product wedge is a local legal-context firewall:
+Local Lens helps users reduce identifying details. De-identification cannot guarantee anonymity. The intended workflow has six steps.
 
 1. understand the destination and matter policy;
 2. replace direct and quasi-identifiers before transmission;

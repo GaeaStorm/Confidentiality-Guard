@@ -1,96 +1,184 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <link rel="stylesheet" href="ui.css">
-    <title>Confidentiality Guard test lab</title>
-  </head>
-  <body class="playground">
-    <main>
-      <header class="product-header">
-        <span class="mark">CG</span>
-        <div><h1>Confidentiality Guard</h1><p>Local legal-AI confidentiality lab</p></div>
-        <span class="local-status"><i></i> On-device</span>
-      </header>
-      <section class="hero">
-        <p class="kicker">Live lab</p>
-        <h2>Test the prompt guard.</h2>
-        <p>Nothing leaves this device.</p>
-      </section>
-      <section class="workspace-card">
-        <div class="toolbar">
-          <div><label for="destination">Simulated destination</label><select id="destination"><option value="chatgpt">ChatGPT</option><option value="clio">Clio</option><option value="harvey">Harvey</option></select></div>
-          <span class="privacy-pill">No network access</span>
-        </div>
-        <label for="content">Prompt to inspect</label>
-        <textarea id="content" placeholder="Use synthetic content only. Do not paste real client information."></textarea>
-        <div class="samples" aria-label="Synthetic examples"><span>Try:</span><button data-sample="clean">Safe</button><button data-sample="identifiers">Names + IDs</button><button data-sample="narrative">Matter pattern</button><button data-sample="paraphrase">Paraphrase</button><button data-sample="secret">Credential</button></div>
-        <div id="live-decision" class="composer-decision" data-decision="idle" aria-live="polite">
-          <span class="decision-dot" aria-hidden="true"></span>
-          <div><strong id="live-title">Waiting for a prompt</strong><span id="live-summary">Auto-checks as you type</span></div>
-          <button id="live-action" class="hidden"></button>
-        </div>
-      </section>
-      <section id="result" class="result hidden" aria-live="polite">
-        <div class="result-heading"><span class="decision-icon" aria-hidden="true"></span><div><p id="decision-eyebrow" class="kicker"></p><h2 id="decision"></h2><p id="summary"></p></div></div>
-        <div id="signals" class="signal-chips"></div>
-        <div class="why-panel"><h3>Why this decision</h3><ul id="findings"></ul></div>
-        <div id="sanitized-panel" class="sanitized-panel hidden"><div><h3 id="replacement-title">Local replacement</h3><p id="replacement-help">Review before using.</p></div><textarea id="sanitized" readonly></textarea><div class="replacement-actions"><button id="use-sanitized" class="secondary-action">Use replacement</button><button id="use-anonymized" class="secondary-action hidden">Anonymize</button></div></div>
-      </section>
-      <section id="pdf-workspace" class="workspace-card pdf-workspace" aria-labelledby="pdf-title">
-        <h2 id="pdf-title">Anonymize a PDF</h2>
-        <p>Replace companies, brands, addresses and identifying dates with consistent placeholders.</p>
-        <div class="pdf-inputs">
-          <div><label for="pdf-file">Searchable PDF</label><input type="file" id="pdf-file" accept=".pdf,application/pdf"></div>
-          <div><label for="pdf-task">What should the PDF preserve?</label><input type="text" id="pdf-task" placeholder="Verify net revenue and operating cash flow" maxlength="1000"></div>
-        </div>
-        <p id="pdf-status" role="status"></p>
-        <div id="pdf-review" hidden>
-          <div class="pdf-review-head">
-            <p id="pdf-figure-count" aria-live="polite"></p>
-            <button id="pdf-show-figures" type="button">Show matches</button>
-          </div>
-          <details id="pdf-match-details" hidden>
-            <summary>Review protected rows and headings</summary>
-            <div id="pdf-match-list"></div>
-          </details>
-          <div class="pdf-review-grid">
-            <div class="pdf-preview">
-              <div class="pdf-page-nav">
-                <button id="pdf-prev" type="button" aria-label="Previous page">←</button>
-                <select id="pdf-page" aria-label="Preview page"></select>
-                <button id="pdf-next" type="button" aria-label="Next page">→</button>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Local Lens · Workspace</title>
+  <link rel="icon" href="lens.svg">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="pdf.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Local Lens</div>
+    <nav class="glass" aria-label="Workspace">
+      <button id="prompt-tab" aria-pressed="true" aria-controls="prompt-workspace"><span data-icon="prompt"></span>Prompt review</button>
+      <button id="pdf-tab" aria-pressed="false" aria-controls="pdf-workspace"><span data-icon="file"></span>PDF review</button>
+    </nav>
+    <div class="row tools">
+      <span class="privacy"><span data-icon="lock"></span>On-device</span>
+      <button class="icon-button" id="help" title="Quick tour" aria-label="Quick tour" data-icon="info"></button>
+      <button class="icon-button" id="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+    </div>
+  </header>
+  <main>
+    <section id="prompt-workspace" aria-labelledby="prompt-title">
+      <div class="heading between wrap">
+        <div><h1 id="prompt-title">Prompt review</h1><p>Try a sample or write a draft. This workspace doesn’t send it to the selected site.</p></div>
+        <label class="destination" for="destination">Simulated destination
+          <select id="destination"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="clio">Clio</option><option value="harvey">Harvey</option></select>
+        </label>
+      </div>
+      <div class="glass editor">
+        <div class="panes">
+          <div class="pane">
+            <div class="between"><label for="content">Original prompt</label>
+              <div class="row">
+                <button id="undo" class="quiet compact" disabled><span data-icon="undo"></span>Undo</button>
+                <button id="clear" class="quiet compact" disabled>Clear</button>
               </div>
-              <label for="pdf-mode">Drag on the page to mark a region</label>
-              <select id="pdf-mode"><option value="redact">Substitute region</option><option value="protect">Protect region</option></select>
-              <div id="pdf-stage" class="pdf-stage">
-                <canvas id="pdf-canvas" aria-label="Original PDF page preview"></canvas>
+            </div>
+            <textarea id="content" spellcheck="false" placeholder="Type or paste a synthetic prompt here…"></textarea>
+          </div>
+          <div class="pane">
+            <div class="between"><h2 id="revision-title">Suggested revision</h2>
+              <button id="copy" class="quiet compact" disabled><span data-icon="copy"></span>Copy</button>
+            </div>
+            <div id="revision" tabindex="0" aria-labelledby="revision-title"></div>
+            <div id="revision-tools" class="revision-tools" hidden></div>
+          </div>
+        </div>
+        <section id="decision" aria-label="Review result">
+          <div class="between wrap">
+            <div class="row" role="status">
+              <span class="tile" id="badge" data-icon="shield"></span>
+              <div><h3 id="title">Ready to check</h3><p id="summary">Local Lens checks as you type in this workspace.</p></div>
+            </div>
+            <div class="row wrap" id="actions">
+              <button id="anonymize" hidden>Preview anonymization</button>
+              <button id="generalize" class="primary" hidden><span data-icon="prompt"></span>Generalize details</button>
+              <button id="apply" class="primary" hidden>Apply revision <span data-icon="check"></span></button>
+            </div>
+          </div>
+          <div id="risk" class="risk-list" hidden></div>
+          <p id="feedback" role="status"></p>
+          <details id="details" hidden><summary>Why this result?</summary><ul id="findings"></ul></details>
+        </section>
+      </div>
+      <div class="samples row wrap" role="group" aria-label="Synthetic examples">
+        <strong>Try a sample</strong>
+        <button data-sample="identifiers">Names &amp; IDs</button>
+        <button data-sample="cities">Four-city investigation</button>
+        <button data-sample="narrative">Offshore structure</button>
+        <button data-sample="paraphrase">Paraphrase</button>
+        <button data-sample="secret">Credential</button>
+        <button data-sample="clean">Public filing</button>
+      </div>
+      <p class="privacy"><span data-icon="lock"></span>Drafts stay in this tab. Local Lens records no prompt text in activity history.</p>
+    </section>
+    <section hidden id="pdf-workspace" aria-labelledby="pdf-title">
+      <div class="heading between wrap">
+        <h1 id="pdf-title">PDF review</h1>
+        <button id="pdf-settings" class="compact" aria-controls="pdf-inputs" aria-expanded="false" hidden>Change PDF or figures</button>
+        <ol class="steps" aria-label="Review progress">
+          <li aria-current="step">Open</li><li>Review</li><li>Export</li>
+        </ol>
+      </div>
+      <div class="pdf-inputs glass" id="pdf-inputs">
+        <label for="pdf-file" id="pdf-drop">
+          <span class="pdf-sheets" aria-hidden="true"><span data-icon="lens"></span></span>
+          <strong>Drop a PDF here</strong>
+          <span class="muted">Replace identifying details across the document on this device.</span>
+          <span class="pdf-choose"><span data-icon="upload"></span>Choose PDF</span>
+          <small>Searchable PDFs · Up to 20 MB and 300 upright pages</small>
+          <input type="file" id="pdf-file" aria-label="Choose a searchable PDF" accept=".pdf,application/pdf">
+        </label>
+        <label class="task" for="pdf-task">
+          <span>Figures to keep <small>(optional)</small></span>
+          <input type="text" id="pdf-task" placeholder="Contract value or net revenue" maxlength="1000">
+          <small>Use quotes for an exact row label.</small>
+        </label>
+      </div>
+      <p id="pdf-status" role="status"></p>
+      <progress id="pdf-progress" aria-label="Reading PDF" hidden></progress>
+      <div id="pdf-review" hidden>
+        <div class="pdf-review-grid">
+          <section class="pdf-preview glass" aria-label="Page preview">
+            <div class="pdf-page-nav between wrap">
+              <div class="row">
+                <button id="pdf-prev" class="icon-button" aria-label="Previous page" data-icon="left"></button>
+                <select id="pdf-page" aria-label="Preview page"></select>
+                <button id="pdf-next" class="icon-button" aria-label="Next page" data-icon="right"></button>
+              </div>
+              <button id="pdf-compare" class="compact" aria-pressed="false" aria-label="Hold to compare original PDF">
+                <span data-icon="compare"></span><span id="pdf-comparison">Hold to compare</span>
+              </button>
+              <div class="row">
+                <button class="icon-button" id="pdf-minus" aria-label="Zoom out" data-icon="minus"></button>
+                <output id="pdf-zoom">100%</output>
+                <button class="icon-button" id="pdf-plus" aria-label="Zoom in" data-icon="plus"></button>
+                <button class="compact" id="pdf-fit" title="Fit to width"><span data-icon="fit"></span>Fit</button>
+              </div>
+            </div>
+            <div id="pdf-viewport">
+              <div id="pdf-stage" tabindex="0" aria-label="Mark a region" aria-describedby="pdf-instructions">
+                <canvas id="pdf-canvas" aria-label="PDF preview with proposed changes"></canvas>
                 <div id="pdf-marks" aria-hidden="true"></div>
               </div>
-              <p class="pdf-legend"><span class="pdf-legend-protected">Protected</span><span class="pdf-legend-redacted">Substitution</span></p>
             </div>
-            <div class="pdf-selections">
-              <h3>Substitutions</h3>
-              <p>Review the suggested replacements and check images or logos. Exact figures can still identify a source.</p>
-              <p id="pdf-model-status" class="pdf-model-status" role="status"></p>
-              <button id="pdf-model-retry" type="button" hidden>Retry local model</button>
-              <label for="pdf-term">Add exact text</label>
-              <div class="pdf-add-row"><input type="text" id="pdf-term" placeholder="Company name or alias" maxlength="150"><button id="pdf-add" type="button">Add</button></div>
-              <select id="pdf-term-company" aria-label="Assign placeholder"><option value="new">New company</option><option value="identifier">Other identifier</option></select>
-              <div id="pdf-terms"></div>
-              <div id="pdf-regions"></div>
+            <div class="between wrap drawing">
+              <select id="pdf-mode" aria-label="Region tool"></select>
+              <div class="row">
+                <button class="icon-button" id="pdf-undo" aria-label="Undo region edit" title="Undo region edit" data-icon="undo" disabled></button>
+                <button class="icon-button" id="pdf-redo" aria-label="Redo region edit" title="Redo region edit" data-icon="redo" disabled></button>
+              </div>
+              <div class="pdf-legend row wrap"><span class="replaced">Replaced</span><span class="kept">Protected</span></div>
             </div>
-          </div>
-          <p id="pdf-conflict" role="alert"></p>
-          <div class="pdf-export">
-            <label><input type="checkbox" id="pdf-confirm"> I reviewed the substitutions and the figures to keep.</label>
-            <button id="pdf-export" type="button" disabled>Download anonymized PDF</button>
-          </div>
+            <p id="pdf-instructions">Drag on the page to mark an area. Or use the arrow keys and Enter. Escape cancels.</p>
+          </section>
+          <section class="pdf-selections glass" aria-label="Review changes">
+            <h2 id="pdf-summary" aria-live="polite">Review changes</h2>
+            <p id="pdf-model-status" role="status"></p>
+            <button class="compact" id="pdf-model-retry" hidden>Retry local model</button>
+            <div id="pdf-terms"></div>
+            <h3>Protected figures</h3>
+            <p id="pdf-figure-count" aria-live="polite"></p>
+            <button class="compact" id="pdf-show-figures">Show matches</button>
+            <details id="pdf-match-details" hidden>
+              <summary>Rows and headings</summary><div id="pdf-match-list"></div>
+            </details>
+            <h3><label for="pdf-term">Add exact text</label></h3>
+            <div class="row"><input type="text" id="pdf-term" placeholder="Company name or alias" maxlength="150"><button id="pdf-add">Add</button></div>
+            <select id="pdf-term-company" aria-label="Assign placeholder"></select>
+            <div id="pdf-regions"></div>
+            <p class="pdf-note">Review aliases, images and logos manually. Exact figures can still identify the source.</p>
+          </section>
         </div>
-      </section>
-      <p class="privacy">The lab logs no prompt text, matched values, or source-document identity. Results are a risk-control aid, not a legal conclusion.</p>
-    </main>
-    <script src="playground.js"></script>
-  </body>
+        <div class="pdf-export between wrap glass">
+          <div>
+            <label class="row"><input type="checkbox" id="pdf-confirm">I reviewed the changes and the figures to keep.</label>
+            <p id="pdf-conflict" role="alert"></p>
+            <p id="pdf-next-step" role="status"></p>
+          </div>
+          <button id="pdf-export" class="primary" disabled><span data-icon="download"></span>Export PDF</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <aside id="intro" class="between wrap glass" hidden>
+    <div class="row"><span data-icon="lens"></span><div><strong>New to Local Lens?</strong><p>See how to review a warning and apply a change.</p></div></div>
+    <div class="row"><button class="compact" id="tour">Quick tour</button><button class="icon-button" id="skip" aria-label="Dismiss introduction" data-icon="close"></button></div>
+  </aside>
+  <dialog id="guide" class="glass" aria-labelledby="guide-title">
+    <div class="between"><h2 id="guide-title">How Local Lens works</h2><button id="close" class="icon-button" aria-label="Close tour" data-icon="close"></button></div>
+    <ol>
+      <li><strong>Check locally</strong><p>On ChatGPT, Claude, Clio and Harvey, Local Lens checks pastes, send attempts and supported attachments. A site can already see text you put in its editor.</p></li>
+      <li><strong>Review the suggestion</strong><p>Anonymize replaces identifiers. Generalize uses a local model to broaden facts. Check names, dates and legal meaning.</p></li>
+      <li><strong>Apply, then send</strong><p>Apply updates the draft. You decide when to send it to the site. In this workspace, you can practice without sending.</p></li>
+    </ol>
+    <button class="primary" id="try">Try a sample <span data-icon="arrow"></span></button>
+  </dialog>
+  <script src="playground.js"></script>
+</body>
 </html>

@@ -1,4 +1,5 @@
-import { defaultPolicy, type Policy } from "@confidentiality-guard/policy-engine";
+import { resolveLocalPolicy, type Policy } from "@confidentiality-guard/policy-engine";
+import { parsePolicy } from "./policy-editor";
 import type { AuditEvent, Message, Response } from "./messages";
 import { getLocalModelAvailabilityInBackground, suggestGeneralizedPromptInBackground } from "./local-generalizer";
 import { nativeModelClient } from "./local-model-client";
@@ -13,8 +14,11 @@ const getPolicy = async (): Promise<{ policy: Policy; managed: boolean }> => {
     .get(POLICY_KEY)
     .catch((): Record<string, unknown> => ({}));
   if (managed[POLICY_KEY]) return { policy: managed[POLICY_KEY] as Policy, managed: true };
-  const local = await chrome.storage.local.get(POLICY_KEY);
-  return { policy: (local[POLICY_KEY] as Policy | undefined) ?? defaultPolicy, managed: false };
+  const local = await chrome.storage.local.get([POLICY_KEY, "policyRevision"]);
+  const stored = local[POLICY_KEY] as Policy | undefined;
+  // A policy explicitly saved after Claude support may intentionally omit it.
+  const policy = stored && local.policyRevision === 2 ? stored : resolveLocalPolicy(stored);
+  return { policy, managed: false };
 };
 
 const appendAuditEvent = async (event: AuditEvent): Promise<void> => {
@@ -42,7 +46,7 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse: (r
           break;
         case "START_LOCAL_MODEL":
           if (!sender.url?.startsWith(chrome.runtime.getURL(""))) {
-            sendResponse({ ok: false, error: "Start the model from the Confidentiality Guard menu." });
+            sendResponse({ ok: false, error: "Start the model from the Local Lens menu." });
             break;
           }
           await nativeModelClient.start();
@@ -70,7 +74,11 @@ chrome.runtime.onMessage.addListener((message: Message, sender, sendResponse: (r
           sendResponse({ ok: true });
           break;
         case "SAVE_POLICY":
-          await chrome.storage.local.set({ [POLICY_KEY]: message.policy });
+          if (sender.url !== chrome.runtime.getURL("options.html") || (await getPolicy()).managed) {
+            sendResponse({ ok: false, error: "Policy changes are unavailable here." });
+            break;
+          }
+          await chrome.storage.local.set({ [POLICY_KEY]: parsePolicy(JSON.stringify(message.policy)), policyRevision: 2 });
           sendResponse({ ok: true });
           break;
       }

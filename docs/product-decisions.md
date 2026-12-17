@@ -1,7 +1,7 @@
 # Product decisions needed before pilot
 
 1. **Policy owner:** Decide whether Information Security, General Counsel, the privacy office, or a joint committee can approve rules and exceptions.
-2. **Sanctioned tenants:** Enumerate approved ChatGPT, Clio, and Harvey tenant/workspace identifiers, regions, features, and connected apps—not merely domains.
+2. **Sanctioned tenants:** List approved ChatGPT, Claude, Clio and Harvey tenant or workspace identifiers, regions, features and connected apps.
 3. **Default action:** Choose warn or block per data class. A warning is coaching; it is not reliable prevention.
 4. **Overrides:** Decide who may override, whether a reason is required, and which findings can never be overridden.
 5. **Matter context:** Identify the source of truth for client restrictions, ethical walls, outside-counsel guidelines, and matter sensitivity.
